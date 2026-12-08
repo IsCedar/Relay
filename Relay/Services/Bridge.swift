@@ -1,0 +1,44 @@
+import Foundation
+
+actor Bridge {
+    struct Failure: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
+
+    func run(_ arguments: [String], input: String? = nil) throws -> String {
+        let paths = ["/opt/homebrew/bin/adb", "/usr/local/bin/adb",
+                     NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
+        guard let path = paths.first(where: FileManager.default.isExecutableFile) else {
+            throw Failure("未找到 adb，请安装 Android SDK Platform-Tools。")
+        }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: path)
+        task.arguments = arguments
+        let output = Pipe()
+        task.standardOutput = output
+        task.standardError = output
+        let pipe = Pipe()
+        task.standardInput = pipe
+        try task.run()
+        let timeout = DispatchWorkItem {
+            if task.isRunning { task.terminate() }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 12, execute: timeout)
+        defer { timeout.cancel() }
+        if let input {
+            try pipe.fileHandleForWriting.write(contentsOf: Data((input + "\n").utf8))
+        }
+        try pipe.fileHandleForWriting.close()
+        let result = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        task.waitUntilExit()
+        if result.contains("No route to host") {
+            throw Failure("无法访问手机，请检查本地网络权限、无线调试端口和路由器隔离设置。")
+        }
+        guard task.terminationStatus == 0 else {
+            throw Failure(result.isEmpty ? "ADB 请求超时或已中断。" : result)
+        }
+        return result
+    }
+}
