@@ -4,6 +4,10 @@ struct ConnectionView: View {
     @AppStorage("phone") private var serial = ""
     @AppStorage("model") private var model = ""
     @State private var devices: [Device] = []
+    @State private var wireless: String?
+    @State private var address = ""
+    @State private var code = ""
+    @State private var pairing = false
     @State private var message = ""
     @State private var busy = false
     @State private var bridge = Bridge()
@@ -31,9 +35,30 @@ struct ConnectionView: View {
                     }
                 }
             } else {
-                status("USB", connected: wired)
+                HStack(spacing: 24) {
+                    status("USB", connected: wired)
+                    status("无线调试", connected: wireless != nil)
+                }
+                if wireless == nil {
+                    Divider()
+                    Text("在手机开发者选项中开启无线调试。自动发现失败时，可手动输入地址。")
+                    Picker("连接方式", selection: $pairing) {
+                        Text("连接").tag(false)
+                        Text("使用配对码").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden()
+                        .onChange(of: pairing) { _, _ in address = ""; code = ""; message = "" }
+                    TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试主页的 IP 地址和端口", text: $address)
+                    if pairing { SecureField("六位配对码", text: $code) }
+                    Button(pairing ? "配对" : "连接") { Task { await connect() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy || !Device.endpoint(address) ||
+                                  (pairing && !code.wholeMatchOfDigits))
+                } else {
+                    Text("无线连接已验证，可以拔掉 USB 数据线。")
+                }
                 Button("忘记此设备") {
-                    serial = ""; model = ""; message = ""
+                    serial = ""; model = ""; message = ""; wireless = nil
+                    address = ""; code = ""; pairing = false
                 }.disabled(busy).buttonStyle(.link)
             }
             if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }
@@ -59,8 +84,46 @@ struct ConnectionView: View {
         defer { busy = false }
         do {
             devices = Device.parse(try await bridge.run(["devices", "-l"]))
+            guard !serial.isEmpty else { return }
+            wireless = await bridge.wirelessID(serial: serial, devices: devices)
+            if wireless != nil { message = ""; return }
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    private func verify(_ target: String) async throws {
+        let result = try await bridge.run(["connect", target])
+        guard result.contains("connected to") else { throw Bridge.Failure(result) }
+        let id = try await bridge.run(["-s", target, "shell", "getprop", "ro.serialno"])
+        guard id == serial else { throw Bridge.Failure("此地址对应另一台设备，请核对手机。") }
+        wireless = target
+        message = ""
+    }
+
+    private func connect() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if pairing {
+                let secret = code
+                code = ""
+                let result = try await bridge.run(["pair", address], input: secret)
+                guard result.contains("Successfully paired") else { throw Bridge.Failure("配对失败，请重新获取配对码。") }
+                pairing = false
+                address = ""
+            } else {
+                try await verify(address)
+            }
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+
+private extension String {
+    var wholeMatchOfDigits: Bool {
+        utf8.count == 6 && utf8.allSatisfy { (48...57).contains($0) }
     }
 }

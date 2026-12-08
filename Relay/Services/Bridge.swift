@@ -41,4 +41,13 @@ actor Bridge {
         }
         return result
     }
+
+    func wirelessID(serial: String, devices: [Device]) -> String? {
+        for device in devices where !device.usb && device.state == "device" {
+            if (try? run(["-s", device.id, "shell", "getprop", "ro.serialno"])) == serial {
+                return device.id
+            }
+        }
+        return nil
+    }
 }

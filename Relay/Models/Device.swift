@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 struct Device: Equatable {
     let id: String
@@ -17,5 +18,12 @@ struct Device: Equatable {
                           usb: fields.contains { $0.hasPrefix("usb:") } || !id.contains(":") && !id.contains("._adb-"),
                           state: fields[1])
         }
+    }
+
+    static func endpoint(_ value: String) -> Bool {
+        let parts = value.components(separatedBy: ":")
+        guard parts.count == 2, let port = UInt16(parts[1]), port > 0 else { return false }
+        var address = in_addr()
+        return inet_pton(AF_INET, parts[0], &address) == 1
     }
 }
