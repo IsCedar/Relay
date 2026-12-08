@@ -10,6 +10,7 @@ struct ConnectionView: View {
     @State private var pairing = false
     @State private var message = ""
     @State private var busy = false
+    @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
     private var wired: Bool {
@@ -87,6 +88,17 @@ struct ConnectionView: View {
             guard !serial.isEmpty else { return }
             wireless = await bridge.wirelessID(serial: serial, devices: devices)
             if wireless != nil { message = ""; return }
+            guard !pairing, Date() >= retryAfter else { return }
+            retryAfter = Date().addingTimeInterval(15)
+            let services = try await bridge.run(["mdns", "services"])
+            for target in Device.services(services, serial: serial) {
+                do {
+                    try await verify(target)
+                    return
+                } catch {
+                    message = error.localizedDescription
+                }
+            }
         } catch {
             message = error.localizedDescription
         }
@@ -113,6 +125,7 @@ struct ConnectionView: View {
                 guard result.contains("Successfully paired") else { throw Bridge.Failure("配对失败，请重新获取配对码。") }
                 pairing = false
                 address = ""
+                retryAfter = .distantPast
             } else {
                 try await verify(address)
             }

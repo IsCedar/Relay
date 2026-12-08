@@ -26,4 +26,18 @@ struct Device: Equatable {
         var address = in_addr()
         return inet_pton(AF_INET, parts[0], &address) == 1
     }
+
+    static func services(_ listing: String, serial: String) -> [String] {
+        var targets: [String] = []
+        guard !serial.isEmpty else { return [] }
+        for line in listing.split(separator: "\n") {
+            let fields = line.split(whereSeparator: \.isWhitespace).map(String.init)
+            if fields.count >= 3, fields[0].hasPrefix("adb-\(serial)-"),
+               fields[fields.count - 2].hasPrefix("_adb-tls-connect._tcp"),
+               let address = fields.last, endpoint(address), !targets.contains(address) {
+                targets.append(address)
+            }
+        }
+        return targets
+    }
 }
