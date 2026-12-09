@@ -32,6 +32,16 @@ enum Control {
         packet.write(UInt64(0))
         return packet
     }
+
+    static func scroll(at point: VideoPoint, x: CGFloat, y: CGFloat) -> Data {
+        var packet = Data([3])
+        packet.position(point)
+        for delta in [x, y] {
+            packet.write(Int16(clamping: Int((max(-16, min(16, delta)) * 2048).rounded())))
+        }
+        packet.write(UInt32(0))
+        return packet
+    }
 }
 
 private extension Data {
