@@ -6,7 +6,7 @@ actor Bridge {
         init(_ message: String) { errorDescription = message }
     }
 
-    func run(_ arguments: [String], input: String? = nil) throws -> String {
+    nonisolated static func process(_ arguments: [String]) throws -> Process {
         let paths = ["/opt/homebrew/bin/adb", "/usr/local/bin/adb",
                      NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
         guard let path = paths.first(where: FileManager.default.isExecutableFile) else {
@@ -15,6 +15,11 @@ actor Bridge {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: path)
         task.arguments = arguments
+        return task
+    }
+
+    func run(_ arguments: [String], input: String? = nil) throws -> String {
+        let task = try Self.process(arguments)
         let output = Pipe()
         task.standardOutput = output
         task.standardError = output

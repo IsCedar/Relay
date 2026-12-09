@@ -1,0 +1,124 @@
+import Foundation
+import CryptoKit
+
+enum VideoStream {
+    static let server = URL.applicationSupportDirectory.appending(path: "Relay/scrcpy-server-v4.0")
+    static let digest = "84924bd564a1eb6089c872c7521f968058977f91f5ff02514a8c74aff3210f3a"
+
+    static func install() async throws {
+        let url = URL(string: "https://github.com/Genymobile/scrcpy/releases/download/v4.0/scrcpy-server-v4.0")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        try validate(data)
+        try FileManager.default.createDirectory(at: server.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: server, options: .atomic)
+    }
+
+    private static func validate(_ data: Data) throws {
+        guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else {
+            throw Bridge.Failure("scrcpy-server 4.0 校验失败。")
+        }
+    }
+
+    static func run(device: String, serial: String,
+                    receive: @Sendable (Packet) async throws -> Void) async throws {
+        let adb = Bridge()
+        let target = ["-s", device]
+        guard !serial.isEmpty, try await adb.run(target + ["shell", "getprop", "ro.serialno"]) == serial else {
+            throw Bridge.Failure("手机身份验证失败，请重新连接。")
+        }
+        try validate(Data(contentsOf: server))
+        let id = String(format: "%08x", Int32.random(in: 1...Int32.max))
+        let remote = "/data/local/tmp/relay-\(id).jar"
+        let socket = "localabstract:scrcpy_\(id)"
+        let port = try await adb.run(target + ["forward", "tcp:0", socket])
+        do {
+            try Task.checkCancellation()
+            _ = try await adb.run(target + ["push", server.path, remote])
+            try await stream(target: target, remote: remote, id: id, port: port, receive: receive)
+        } catch {
+            _ = try? await adb.run(target + ["forward", "--remove", "tcp:" + port])
+            _ = try? await adb.run(target + ["shell", "rm", "-f", remote])
+            throw error
+        }
+    }
+
+    private static func stream(target: [String], remote: String, id: String, port: String,
+                               receive: @Sendable (Packet) async throws -> Void) async throws -> Never {
+        let process = try Bridge.process(target + [
+            "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
+            "scid=" + id, "tunnel_forward=true", "audio=false", "control=false", "video_codec=h264",
+            "max_size=1920", "max_fps=60", "send_device_meta=false"
+        ])
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        guard let number = UInt16(port) else { throw Bridge.Failure("ADB 端口无效。") }
+        let fd = try connectVideo(port: number)
+        defer { close(fd) }
+        guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure("手机无法启动 H.264 编码器。") }
+        while true {
+            let header = try read(fd, count: 12)
+            if header[0] & 0x80 != 0 {
+                try await receive(.size(header.integer(4), header.integer(8)))
+            } else {
+                let count = header.integer(8)
+                guard (1...16_777_216).contains(count) else { throw Bridge.Failure("视频帧长度无效。") }
+                let bytes = try read(fd, count: count)
+                try await receive(header[0] & 0x40 != 0 ? .configuration(bytes) : .frame(bytes))
+            }
+        }
+    }
+
+    enum Packet {
+        case size(Int, Int)
+        case configuration(Data)
+        case frame(Data)
+    }
+
+    private static func connectVideo(port: UInt16) throws -> Int32 {
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        for _ in 0..<80 {
+            try Task.checkCancellation()
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else { throw Bridge.Failure("无法创建视频连接。") }
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            // ADB accepts connections before the Android server starts listening.
+            if result == 0, (try? read(fd, count: 1, startup: true)) == Data([0]) { return fd }
+            close(fd)
+            usleep(75_000)
+        }
+        throw Bridge.Failure("手机未启动视频服务，请解锁后重试。")
+    }
+
+    private static func read(_ fd: Int32, count: Int, startup: Bool = false) throws -> Data {
+        var data = Data(count: count)
+        try data.withUnsafeMutableBytes { buffer in
+            var offset = 0
+            while offset < count {
+                try Task.checkCancellation()
+                var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let ready = poll(&descriptor, 1, 200)
+                if ready == 0 && !startup { continue }
+                guard ready > 0 else { throw Bridge.Failure("视频连接超时。") }
+                let length = recv(fd, buffer.baseAddress!.advanced(by: offset), count - offset, 0)
+                guard length > 0 else { throw Bridge.Failure("视频连接已断开。") }
+                offset += length
+            }
+        }
+        return data
+    }
+}
+
+private extension Data {
+    func integer(_ offset: Int) -> Int {
+        self[offset..<(offset + 4)].reduce(0) { ($0 << 8) | Int($1) }
+    }
+}

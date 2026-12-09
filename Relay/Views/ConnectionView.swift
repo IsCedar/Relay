@@ -13,11 +13,21 @@ struct ConnectionView: View {
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
+    @State private var mirror: String?
+
     private var wired: Bool {
         devices.contains { $0.usb && $0.id == serial && $0.state == "device" }
     }
 
     var body: some View {
+        if let mirror {
+            MirrorView(device: mirror, serial: serial) { self.mirror = nil }
+        } else {
+            settings
+        }
+    }
+
+    private var settings: some View {
         VStack(spacing: 16) {
             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                 .font(.system(size: 44)).foregroundStyle(Color.accentColor)
@@ -39,6 +49,11 @@ struct ConnectionView: View {
                 HStack(spacing: 24) {
                     status("USB", connected: wired)
                     status("无线调试", connected: wireless != nil)
+                }
+                if wired || wireless != nil {
+                    Button("开始镜像") { mirror = wired ? serial : wireless }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                 }
                 if wireless == nil {
                     Divider()
