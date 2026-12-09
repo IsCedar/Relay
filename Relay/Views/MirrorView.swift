@@ -7,6 +7,7 @@ struct MirrorView: View {
     let stop: () -> Void
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 19.5)
+    @State private var channel: ControlChannel?
     @State private var ready = false
     @State private var errorText: String?
     @State private var attempt = 0
@@ -15,7 +16,7 @@ struct MirrorView: View {
     var body: some View {
         ZStack {
             Color.black
-            Display(screen: screen)
+            Display(screen: screen, channel: ready ? channel : nil, video: size)
             if let errorText {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
@@ -50,7 +51,10 @@ struct MirrorView: View {
             ready = false
             errorText = nil
             guard installed else { return }
-            defer { screen.layer.sampleBufferRenderer.flush() }
+            defer {
+                channel = nil
+                screen.layer.sampleBufferRenderer.flush()
+            }
             do {
                 try await VideoStream.run(device: device, serial: serial) { packet in
                     try Task.checkCancellation()
@@ -65,6 +69,8 @@ struct MirrorView: View {
     @MainActor private func render(_ packet: VideoStream.Packet) throws {
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
+        case .control(let connection):
+            channel = connection
         case .size(let width, let height):
             guard width > 0, height > 0 else { throw Bridge.Failure("视频尺寸无效。") }
             size = CGSize(width: width, height: height)
@@ -86,13 +92,19 @@ struct MirrorView: View {
 
 private struct Display: NSViewRepresentable {
     let screen: Screen
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+    let channel: ControlChannel?
+    let video: CGSize
+
+    func makeNSView(context: Context) -> InputView {
+        let view = InputView()
         screen.layer.videoGravity = .resizeAspect
         view.layer = screen.layer
         view.wantsLayer = true
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: InputView, context: Context) {
+        view.channel = channel
+        view.video = video
+    }
 }

@@ -46,15 +46,18 @@ enum VideoStream {
                                receive: @Sendable (Packet) async throws -> Void) async throws -> Never {
         let process = try Bridge.process(target + [
             "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
-            "scid=" + id, "tunnel_forward=true", "audio=false", "control=false", "video_codec=h264",
+            "scid=" + id, "tunnel_forward=true", "audio=false", "control=true", "clipboard_autosync=false", "power_on=false", "video_codec=h264",
             "max_size=1920", "max_fps=60", "send_device_meta=false"
         ])
         process.standardInput = FileHandle.nullDevice
         try process.run()
         defer { if process.isRunning { process.terminate() } }
         guard let number = UInt16(port) else { throw Bridge.Failure("ADB 端口无效。") }
-        let fd = try connectVideo(port: number)
+        let fd = try connectSocket(port: number, video: true)
         defer { close(fd) }
+        let channel = try ControlChannel(socket: connectSocket(port: number, video: false))
+        defer { channel.stop() }
+        try await receive(.control(channel))
         guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure("手机无法启动 H.264 编码器。") }
         while true {
             let header = try read(fd, count: 12)
@@ -70,12 +73,13 @@ enum VideoStream {
     }
 
     enum Packet {
+        case control(ControlChannel)
         case size(Int, Int)
         case configuration(Data)
         case frame(Data)
     }
 
-    private static func connectVideo(port: UInt16) throws -> Int32 {
+    private static func connectSocket(port: UInt16, video: Bool) throws -> Int32 {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -90,6 +94,7 @@ enum VideoStream {
                     connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
+            if result == 0 && !video { return fd }
             // ADB accepts connections before the Android server starts listening.
             if result == 0, (try? read(fd, count: 1, startup: true)) == Data([0]) { return fd }
             close(fd)
