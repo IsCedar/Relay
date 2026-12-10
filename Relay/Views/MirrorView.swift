@@ -45,6 +45,14 @@ struct MirrorView: View {
                minHeight: 250, idealHeight: size.width > size.height ? 380 : 760, maxHeight: .infinity)
         .background(.black)
         .toolbar {
+            Menu {
+                Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
+                Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
+                Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
+            } label: {
+                Label("手机操作", systemImage: "ellipsis.circle")
+            }
+            .disabled(!ready || channel == nil)
             Button("停止镜像", systemImage: "stop.circle", action: stop)
         }
         .task(id: attempt) {

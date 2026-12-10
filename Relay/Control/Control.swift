@@ -21,8 +21,22 @@ struct VideoPoint: Equatable {
     }
 }
 
+enum AndroidKey: UInt32 {
+    case home = 3, back = 4, recent = 187
+}
+
 enum Control {
     enum Touch: UInt8 { case down, up, move, cancel }
+
+    static func key(_ key: AndroidKey) -> Data {
+        var packet = Data()
+        for action: UInt8 in [0, 1] {
+            packet.append(contentsOf: [0, action])
+            packet.write(key.rawValue)
+            packet.write(UInt64(0))
+        }
+        return packet
+    }
 
     static func touch(_ action: Touch, at point: VideoPoint) -> Data {
         var packet = Data([2, action.rawValue])

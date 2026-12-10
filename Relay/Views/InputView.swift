@@ -53,9 +53,27 @@ final class InputView: NSView {
         self.touch = nil
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        if point(event) != nil { channel?.send(Control.key(.back)) }
+    }
+
     override func scrollWheel(with event: NSEvent) {
         guard touch == nil, let position = point(event) else { return }
         let scale: CGFloat = event.hasPreciseScrollingDeltas ? 48 : 1
         channel?.send(Control.scroll(at: position, x: event.scrollingDeltaX / scale, y: event.scrollingDeltaY / scale))
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.isKeyWindow == true, let channel,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch event.charactersIgnoringModifiers {
+        case "1": channel.send(Control.key(.home))
+        case "2": channel.send(Control.key(.recent))
+        case "3": channel.send(Control.key(.back))
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
     }
 }
