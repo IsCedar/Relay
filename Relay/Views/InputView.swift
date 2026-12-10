@@ -1,6 +1,6 @@
 import AppKit
 
-final class InputView: NSView {
+final class InputView: NSView, @MainActor NSTextInputClient {
     var channel: ControlChannel? {
         willSet { if channel !== newValue { cancelTouch() } }
     }
@@ -8,6 +8,9 @@ final class InputView: NSView {
         willSet { if video != newValue { cancelTouch() } }
     }
     private var touch: VideoPoint?
+    private var insertionPoint = CGPoint.zero
+    private var marked = NSAttributedString()
+    private var selection = NSRange(location: 0, length: 0)
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -37,6 +40,7 @@ final class InputView: NSView {
         window?.makeFirstResponder(self)
         cancelTouch()
         guard let position = point(event) else { return }
+        insertionPoint = convert(event.locationInWindow, from: nil)
         touch = position
         channel?.send(Control.touch(.down, at: position))
     }
@@ -72,8 +76,64 @@ final class InputView: NSView {
         case "1": channel.send(Control.key(.home))
         case "2": channel.send(Control.key(.recent))
         case "3": channel.send(Control.key(.back))
+        case "v":
+            if let text = NSPasteboard.general.string(forType: .string),
+               let packet = Control.text(text, paste: true) {
+                channel.send(packet)
+            } else { NSSound.beep() }
         default: return super.performKeyEquivalent(with: event)
         }
         return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard !event.modifierFlags.contains(.command) else { super.keyDown(with: event); return }
+        if !hasMarkedText() {
+            let keys: [UInt16: AndroidKey] = [
+                36: .enter, 76: .enter, 48: .tab, 51: .backspace, 53: .back, 117: .delete,
+                123: .left, 124: .right, 125: .down, 126: .up
+            ]
+            if let key = keys[event.keyCode] {
+                channel?.send(Control.key(key))
+                return
+            }
+        }
+        interpretKeyEvents([event])
+    }
+
+    private func attributed(_ value: Any) -> NSAttributedString {
+        value as? NSAttributedString ?? NSAttributedString(string: value as? String ?? "")
+    }
+
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        unmarkText()
+        if let packet = Control.text(attributed(string).string) { channel?.send(packet) }
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        marked = attributed(string)
+        selection = selectedRange
+    }
+
+    func unmarkText() {
+        marked = NSAttributedString()
+        selection = NSRange(location: 0, length: 0)
+    }
+
+    func hasMarkedText() -> Bool { marked.length > 0 }
+    func markedRange() -> NSRange { NSRange(location: hasMarkedText() ? 0 : NSNotFound, length: marked.length) }
+    func selectedRange() -> NSRange { selection }
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+    func characterIndex(for point: NSPoint) -> Int { NSNotFound }
+
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+        guard range.location != NSNotFound, NSMaxRange(range) <= marked.length else { return nil }
+        actualRange?.pointee = range
+        return marked.attributedSubstring(from: range)
+    }
+
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        let caret = CGRect(origin: insertionPoint, size: CGSize(width: 1, height: 18))
+        return window?.convertToScreen(convert(caret, to: nil)) ?? .zero
     }
 }

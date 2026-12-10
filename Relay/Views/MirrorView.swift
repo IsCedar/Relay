@@ -49,6 +49,8 @@ struct MirrorView: View {
                 Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
                 Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
                 Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
+                Divider()
+                Text("中文输入和 ⌘V 会替换手机剪贴板")
             } label: {
                 Label("手机操作", systemImage: "ellipsis.circle")
             }

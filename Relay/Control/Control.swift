@@ -22,7 +22,8 @@ struct VideoPoint: Equatable {
 }
 
 enum AndroidKey: UInt32 {
-    case home = 3, back = 4, recent = 187
+    case home = 3, back = 4, up = 19, down = 20, left = 21, right = 22
+    case tab = 61, enter = 66, backspace = 67, delete = 112, recent = 187
 }
 
 enum Control {
@@ -54,6 +55,24 @@ enum Control {
             packet.write(Int16(clamping: Int((max(-16, min(16, delta)) * 2048).rounded())))
         }
         packet.write(UInt32(0))
+        return packet
+    }
+
+    static func text(_ text: String, paste: Bool = false) -> Data? {
+        let bytes = Data(text.utf8)
+        guard !bytes.isEmpty, bytes.count <= 262144 - 14 else { return nil }
+        // Android's virtual keyboard cannot synthesize arbitrary Unicode key events.
+        if paste || bytes.count > 300 || !bytes.allSatisfy({ (32...126).contains($0) }) {
+            var packet = Data([9])
+            packet.write(UInt64(0))
+            packet.append(1)
+            packet.write(UInt32(bytes.count))
+            packet.append(bytes)
+            return packet
+        }
+        var packet = Data([1])
+        packet.write(UInt32(bytes.count))
+        packet.append(bytes)
         return packet
     }
 }
