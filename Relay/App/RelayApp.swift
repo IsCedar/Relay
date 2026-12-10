@@ -6,5 +6,7 @@ import SwiftUI
             ConnectionView()
         }
         .windowResizability(.contentSize)
+
+        Settings { ScrollSettings() }
     }
 }

@@ -50,6 +50,7 @@ struct MirrorView: View {
                 Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
                 Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
                 Divider()
+                SettingsLink { Text("滚动设置…") }
                 Text("中文输入和 ⌘V 会替换手机剪贴板")
             } label: {
                 Label("手机操作", systemImage: "ellipsis.circle")
@@ -104,6 +105,7 @@ private struct Display: NSViewRepresentable {
     let screen: Screen
     let channel: ControlChannel?
     let video: CGSize
+    var preferences = ScrollPreferences()
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
@@ -116,5 +118,6 @@ private struct Display: NSViewRepresentable {
     func updateNSView(_ view: InputView, context: Context) {
         view.channel = channel
         view.video = video
+        view.scrollMultiplier = preferences.multiplier
     }
 }

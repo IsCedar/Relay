@@ -7,6 +7,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     var video = CGSize.zero {
         willSet { if video != newValue { cancelTouch() } }
     }
+    var scrollMultiplier: CGFloat = ScrollPreferences().multiplier
     private var touch: VideoPoint?
     private var insertionPoint = CGPoint.zero
     private var marked = NSAttributedString()
@@ -63,8 +64,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
 
     override func scrollWheel(with event: NSEvent) {
         guard touch == nil, let position = point(event) else { return }
-        let scale: CGFloat = event.hasPreciseScrollingDeltas ? -96 : 1
-        channel?.send(Control.scroll(at: position, x: event.scrollingDeltaX / scale, y: event.scrollingDeltaY / scale))
+        let scale = event.hasPreciseScrollingDeltas ? scrollMultiplier : 1
+        channel?.send(Control.scroll(at: position, x: event.scrollingDeltaX * scale, y: event.scrollingDeltaY * scale))
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
