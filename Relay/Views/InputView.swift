@@ -8,6 +8,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         willSet { if video != newValue { cancelTouch() } }
     }
     var reverseHorizontal = true
+    var contentFollowsFingers = true
     var verticalSensitivity = 0.5
     private var gesture = ScrollGesture()
     private var touch: VideoPoint?
@@ -74,7 +75,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         }
         guard let delta = gesture.update(x: x, y: y, phase: event.phase,
                                          momentum: !event.momentumPhase.isEmpty, time: event.timestamp) else { return }
-        let vertical = delta.height * (reverseHorizontal ? -1 : 1) * verticalSensitivity / 48
+        let vertical = ScrollGesture.verticalDelta(delta.height, natural: event.isDirectionInvertedFromDevice,
+                                                   followsFingers: contentFollowsFingers, sensitivity: verticalSensitivity)
         channel?.send(Control.scroll(at: position, x: reverseHorizontal ? -delta.width : delta.width, y: vertical))
     }
 

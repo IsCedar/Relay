@@ -6,6 +6,12 @@ struct ScrollGesture {
     private var accumulated = CGSize.zero
     private var lastTime: TimeInterval?
 
+    static func verticalDelta(_ delta: CGFloat, natural: Bool, followsFingers: Bool, sensitivity: CGFloat) -> CGFloat {
+        // With natural scrolling enabled, upward finger motion already produces Android's negative wheel delta.
+        let direction: CGFloat = natural == followsFingers ? 1 : -1
+        return delta * direction * sensitivity / 48
+    }
+
     // Horizontal output is one wheel step. Vertical output retains the trackpad delta.
     mutating func update(x: CGFloat, y: CGFloat, phase: NSEvent.Phase,
                          momentum: Bool, time: TimeInterval) -> CGSize? {

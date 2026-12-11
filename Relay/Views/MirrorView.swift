@@ -119,6 +119,7 @@ private struct Display: NSViewRepresentable {
         view.channel = channel
         view.video = video
         view.reverseHorizontal = preferences.reverseHorizontal
+        view.contentFollowsFingers = preferences.contentFollowsFingers
         view.verticalSensitivity = preferences.sensitivity
     }
 }
