@@ -7,7 +7,9 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     var video = CGSize.zero {
         willSet { if video != newValue { cancelTouch() } }
     }
-    var scrollMultiplier: CGFloat = ScrollPreferences().multiplier
+    var reverseHorizontal = true
+    var verticalSensitivity = 0.5
+    private var gesture = ScrollGesture()
     private var touch: VideoPoint?
     private var insertionPoint = CGPoint.zero
     private var marked = NSAttributedString()
@@ -64,8 +66,16 @@ final class InputView: NSView, @MainActor NSTextInputClient {
 
     override func scrollWheel(with event: NSEvent) {
         guard touch == nil, let position = point(event) else { return }
-        let scale = event.hasPreciseScrollingDeltas ? scrollMultiplier : 1
-        channel?.send(Control.scroll(at: position, x: event.scrollingDeltaX * scale, y: event.scrollingDeltaY * scale))
+        let x = event.scrollingDeltaX
+        let y = event.scrollingDeltaY
+        guard event.hasPreciseScrollingDeltas else {
+            channel?.send(Control.scroll(at: position, x: x, y: y))
+            return
+        }
+        guard let delta = gesture.update(x: x, y: y, phase: event.phase,
+                                         momentum: !event.momentumPhase.isEmpty, time: event.timestamp) else { return }
+        let vertical = delta.height * (reverseHorizontal ? -1 : 1) * verticalSensitivity / 48
+        channel?.send(Control.scroll(at: position, x: reverseHorizontal ? -delta.width : delta.width, y: vertical))
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

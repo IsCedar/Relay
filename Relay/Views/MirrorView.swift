@@ -118,6 +118,7 @@ private struct Display: NSViewRepresentable {
     func updateNSView(_ view: InputView, context: Context) {
         view.channel = channel
         view.video = video
-        view.scrollMultiplier = preferences.multiplier
+        view.reverseHorizontal = preferences.reverseHorizontal
+        view.verticalSensitivity = preferences.sensitivity
     }
 }
