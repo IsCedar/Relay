@@ -13,6 +13,7 @@ struct ConnectionView: View {
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
+    @AppStorage("mirror.audio") private var audio = false
     @State private var mirror: String?
 
     private var wired: Bool {
@@ -21,7 +22,7 @@ struct ConnectionView: View {
 
     var body: some View {
         if let mirror {
-            MirrorView(device: mirror, serial: serial) { self.mirror = nil }
+            MirrorView(device: mirror, serial: serial, options: .init(audio: audio)) { self.mirror = nil }
         } else {
             settings
         }
@@ -51,6 +52,7 @@ struct ConnectionView: View {
                     status("无线调试", connected: wireless != nil)
                 }
                 if wired || wireless != nil {
+                    Toggle("在 Mac 上播放手机音频", isOn: $audio)
                     Button("开始镜像") { mirror = wired ? serial : wireless }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)

@@ -4,10 +4,12 @@ import AVFoundation
 struct MirrorView: View {
     let device: String
     let serial: String
+    let options: VideoStream.Options
     let stop: () -> Void
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 19.5)
     @State private var channel: ControlChannel?
+    @State private var audioAvailable: Bool?
     @State private var ready = false
     @State private var errorText: String?
     @State private var attempt = 0
@@ -46,6 +48,9 @@ struct MirrorView: View {
         .background(.black)
         .toolbar {
             Menu {
+                if options.audio {
+                    Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
+                }
                 Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
                 Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
                 Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
@@ -67,7 +72,7 @@ struct MirrorView: View {
                 screen.layer.sampleBufferRenderer.flush()
             }
             do {
-                try await VideoStream.run(device: device, serial: serial) { packet in
+                try await VideoStream.run(device: device, serial: serial, options: options) { packet in
                     try Task.checkCancellation()
                     try await render(packet)
                 }
@@ -80,6 +85,8 @@ struct MirrorView: View {
     @MainActor private func render(_ packet: VideoStream.Packet) throws {
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
+        case .audioAvailable(let available):
+            audioAvailable = available
         case .control(let connection):
             channel = connection
         case .size(let width, let height):

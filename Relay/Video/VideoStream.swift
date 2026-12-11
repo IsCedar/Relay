@@ -19,7 +19,11 @@ enum VideoStream {
         }
     }
 
-    static func run(device: String, serial: String,
+    struct Options: Sendable {
+        var audio = false
+    }
+
+    static func run(device: String, serial: String, options: Options = Options(),
                     receive: @Sendable (Packet) async throws -> Void) async throws {
         let adb = Bridge()
         let target = ["-s", device]
@@ -34,7 +38,7 @@ enum VideoStream {
         do {
             try Task.checkCancellation()
             _ = try await adb.run(target + ["push", server.path, remote])
-            try await stream(target: target, remote: remote, id: id, port: port, receive: receive)
+            try await stream(target: target, remote: remote, id: id, port: port, options: options, receive: receive)
         } catch {
             _ = try? await adb.run(target + ["forward", "--remove", "tcp:" + port])
             _ = try? await adb.run(target + ["shell", "rm", "-f", remote])
@@ -42,11 +46,12 @@ enum VideoStream {
         }
     }
 
-    private static func stream(target: [String], remote: String, id: String, port: String,
+    private static func stream(target: [String], remote: String, id: String, port: String, options: Options,
                                receive: @Sendable (Packet) async throws -> Void) async throws -> Never {
         let process = try Bridge.process(target + [
             "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
-            "scid=" + id, "tunnel_forward=true", "audio=false", "control=true", "clipboard_autosync=false", "power_on=false", "video_codec=h264",
+            "scid=" + id, "tunnel_forward=true", "audio=\(options.audio)", "audio_codec=raw", "control=true",
+            "clipboard_autosync=false", "power_on=false", "video_codec=h264",
             "max_size=1920", "max_fps=60", "send_device_meta=false"
         ])
         process.standardInput = FileHandle.nullDevice
@@ -55,9 +60,12 @@ enum VideoStream {
         guard let number = UInt16(port) else { throw Bridge.Failure("ADB 端口无效。") }
         let fd = try connectSocket(port: number, video: true)
         defer { close(fd) }
+        let audio = options.audio ? try connectSocket(port: number, video: false) : nil
+        defer { if let audio { close(audio) } }
         let channel = try ControlChannel(socket: connectSocket(port: number, video: false))
         defer { channel.stop() }
         try await receive(.control(channel))
+        async let _: Void = playAudio(audio, receive: receive)
         guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure("手机无法启动 H.264 编码器。") }
         while true {
             let header = try read(fd, count: 12)
@@ -73,10 +81,31 @@ enum VideoStream {
     }
 
     enum Packet {
+        case audioAvailable(Bool)
         case control(ControlChannel)
         case size(Int, Int)
         case configuration(Data)
         case frame(Data)
+    }
+
+    private static func playAudio(_ fd: Int32?, receive: @Sendable (Packet) async throws -> Void) async {
+        guard let fd else { return }
+        do {
+            guard try read(fd, count: 4).integer(0) == 0x726177 else { throw Bridge.Failure("音频不可用。") }
+            let playback = try AudioPlayback()
+            var started = false
+            while true {
+                let count = try read(fd, count: 12).integer(8)
+                guard (1...65536).contains(count) else { throw Bridge.Failure("音频长度无效。") }
+                try playback.play(read(fd, count: count))
+                if !started {
+                    try await receive(.audioAvailable(true))
+                    started = true
+                }
+            }
+        } catch {
+            if !Task.isCancelled { try? await receive(.audioAvailable(false)) }
+        }
     }
 
     private static func connectSocket(port: UInt16, video: Bool) throws -> Int32 {
