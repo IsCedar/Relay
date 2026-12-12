@@ -9,7 +9,6 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     }
     var reverseHorizontal = true
     var contentFollowsFingers = true
-    var verticalSensitivity = 0.5
     private var gesture = ScrollGesture()
     private var touch: VideoPoint?
     private var insertionPoint = CGPoint.zero
@@ -34,6 +33,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     @objc private func cancelTouch() {
         if let touch { channel?.send(Control.touch(.cancel, at: touch)) }
         touch = nil
+        let cancellation = gesture.finish(.cancel)
+        if !cancellation.isEmpty { channel?.send(cancellation) }
     }
 
     private func point(_ event: NSEvent) -> VideoPoint? {
@@ -62,22 +63,28 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        cancelTouch()
         if point(event) != nil { channel?.send(Control.key(.back)) }
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard touch == nil, let position = point(event) else { return }
+        guard touch == nil, let channel else { return }
         let x = event.scrollingDeltaX
         let y = event.scrollingDeltaY
-        guard event.hasPreciseScrollingDeltas else {
-            channel?.send(Control.scroll(at: position, x: x, y: y))
+        let momentum = !event.momentumPhase.isEmpty
+        guard event.hasPreciseScrollingDeltas && (!event.phase.isEmpty || momentum) else {
+            if let position = point(event) {
+                channel.send(Control.scroll(at: position, x: x, y: y))
+            }
             return
         }
-        guard let delta = gesture.update(x: x, y: y, phase: event.phase,
-                                         momentum: !event.momentumPhase.isEmpty, time: event.timestamp) else { return }
-        let vertical = ScrollGesture.verticalDelta(delta.height, natural: event.isDirectionInvertedFromDevice,
-                                                   followsFingers: contentFollowsFingers, sensitivity: verticalSensitivity)
-        channel?.send(Control.scroll(at: position, x: reverseHorizontal ? -delta.width : delta.width, y: vertical))
+
+        let delta = CGSize(width: reverseHorizontal ? -x : x,
+                           height: event.isDirectionInvertedFromDevice == contentFollowsFingers ? y : -y)
+        let packet = gesture.update(phase: event.phase, momentum: momentum,
+                                    cursor: convert(event.locationInWindow, from: nil),
+                                    bounds: bounds, video: video, delta: delta)
+        if !packet.isEmpty { channel.send(packet) }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
