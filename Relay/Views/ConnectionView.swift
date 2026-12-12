@@ -14,6 +14,7 @@ struct ConnectionView: View {
     @State private var bridge = Bridge()
 
     @AppStorage("mirror.audio") private var audio = false
+    @AppStorage("mirror.clipboard") private var clipboard = false
     @State private var mirror: String?
 
     private var wired: Bool {
@@ -22,7 +23,7 @@ struct ConnectionView: View {
 
     var body: some View {
         if let mirror {
-            MirrorView(device: mirror, serial: serial, options: .init(audio: audio)) { self.mirror = nil }
+            MirrorView(device: mirror, serial: serial, options: .init(audio: audio, clipboard: clipboard)) { self.mirror = nil }
         } else {
             settings
         }
@@ -52,7 +53,12 @@ struct ConnectionView: View {
                     status("无线调试", connected: wireless != nil)
                 }
                 if wired || wireless != nil {
-                    Toggle("在 Mac 上播放手机音频", isOn: $audio)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("在 Mac 上播放手机音频", isOn: $audio)
+                        Toggle("自动将手机复制的文本同步到 Mac", isOn: $clipboard)
+                        Text("仅在镜像期间生效。自动同步会替换 Mac 剪贴板。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("开始镜像") { mirror = wired ? serial : wireless }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)

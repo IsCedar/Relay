@@ -21,6 +21,7 @@ enum VideoStream {
 
     struct Options: Sendable {
         var audio = false
+        var clipboard = false
     }
 
     static func run(device: String, serial: String, options: Options = Options(),
@@ -51,7 +52,7 @@ enum VideoStream {
         let process = try Bridge.process(target + [
             "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
             "scid=" + id, "tunnel_forward=true", "audio=\(options.audio)", "audio_codec=raw", "control=true",
-            "clipboard_autosync=false", "power_on=false", "video_codec=h264",
+            "clipboard_autosync=\(options.clipboard)", "power_on=false", "video_codec=h264",
             "max_size=1920", "max_fps=60", "send_device_meta=false"
         ])
         process.standardInput = FileHandle.nullDevice
@@ -66,6 +67,7 @@ enum VideoStream {
         defer { channel.stop() }
         try await receive(.control(channel))
         async let _: Void = playAudio(audio, receive: receive)
+        async let _: Void = listen(channel, receive: receive)
         guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure("手机无法启动 H.264 编码器。") }
         while true {
             let header = try read(fd, count: 12)
@@ -82,6 +84,7 @@ enum VideoStream {
 
     enum Packet {
         case audioAvailable(Bool)
+        case clipboard(String)
         case control(ControlChannel)
         case size(Int, Int)
         case configuration(Data)
@@ -105,6 +108,32 @@ enum VideoStream {
             }
         } catch {
             if !Task.isCancelled { try? await receive(.audioAvailable(false)) }
+        }
+    }
+
+    private static func listen(_ channel: ControlChannel, receive: @Sendable (Packet) async throws -> Void) async {
+        do {
+            while true {
+                if let text = try clipboardMessage(from: channel.socket) {
+                    try await receive(.clipboard(text))
+                }
+            }
+        } catch {
+            if !Task.isCancelled { channel.stop() }
+        }
+    }
+
+    static func clipboardMessage(from fd: Int32) throws -> String? {
+        switch try read(fd, count: 1)[0] {
+        case 0:
+            let count = try read(fd, count: 4).integer(0)
+            guard count <= 262144 - 5 else { throw Bridge.Failure("剪贴板内容过长。") }
+            return count == 0 ? nil : String(data: try read(fd, count: count), encoding: .utf8)
+        case 1:
+            _ = try read(fd, count: 8)
+            return nil
+        default:
+            throw Bridge.Failure("未知的控制消息。")
         }
     }
 

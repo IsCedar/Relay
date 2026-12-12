@@ -2,7 +2,7 @@ import Foundation
 
 final class ControlChannel: Sendable {
     private let queue = DispatchQueue(label: "local.relay.control")
-    private let socket: Int32
+    let socket: Int32
 
     init(socket: Int32) throws {
         self.socket = socket

@@ -51,6 +51,8 @@ struct MirrorView: View {
                 if options.audio {
                     Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
                 }
+                Button("复制所选文本到 Mac    ⌘C") { channel?.send(Control.copySelection) }
+                Divider()
                 Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
                 Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
                 Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
@@ -87,6 +89,10 @@ struct MirrorView: View {
         switch packet {
         case .audioAvailable(let available):
             audioAvailable = available
+        case .clipboard(let text):
+            guard !Task.isCancelled else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
         case .control(let connection):
             channel = connection
         case .size(let width, let height):

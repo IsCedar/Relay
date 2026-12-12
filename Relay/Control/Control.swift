@@ -29,6 +29,8 @@ enum AndroidKey: UInt32 {
 enum Control {
     enum Touch: UInt8 { case down, up, move, cancel }
 
+    static let copySelection = Data([8, 1])
+
     static func key(_ key: AndroidKey) -> Data {
         var packet = Data()
         for action: UInt8 in [0, 1] {

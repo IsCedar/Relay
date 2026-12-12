@@ -89,6 +89,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         case "1": channel.send(Control.key(.home))
         case "2": channel.send(Control.key(.recent))
         case "3": channel.send(Control.key(.back))
+        case "c": channel.send(Control.copySelection)
         case "v":
             if let text = NSPasteboard.general.string(forType: .string),
                let packet = Control.text(text, paste: true) {
