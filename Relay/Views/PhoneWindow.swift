@@ -2,22 +2,29 @@ import SwiftUI
 
 struct PhoneLayout {
     static let bezel: CGFloat = 6
-    static let controls: CGFloat = 42
     let video: CGSize
+
+    static func controlsFrame(for phone: CGRect, in area: CGRect) -> CGRect {
+        let width = min(phone.width, 420)
+        let height: CGFloat = 34
+        let above = phone.maxY + 5
+        let y = above + height <= area.maxY ? above : min(phone.maxY, area.maxY) - height - 9
+        return CGRect(x: (phone.midX - width / 2).rounded(), y: y, width: width, height: height)
+    }
 
     func size(in available: CGSize, longEdge: CGFloat = .infinity) -> CGSize {
         let border = 2 * Self.bezel
         let scale = min((available.width - border) / video.width,
-                        (available.height - border - Self.controls) / video.height,
+                        (available.height - border) / video.height,
                         longEdge / max(video.width, video.height))
         return CGSize(width: (video.width * scale).rounded() + border,
-                      height: (video.height * scale).rounded() + border + Self.controls)
+                      height: (video.height * scale).rounded() + border)
     }
 
     func resize(from current: CGSize, to proposed: CGSize, in available: CGSize) -> CGSize {
         let widthDriven = abs(proposed.width - current.width) >= abs(proposed.height - current.height)
         let scale = widthDriven ? (proposed.width - 2 * Self.bezel) / video.width
-            : (proposed.height - 2 * Self.bezel - Self.controls) / video.height
+            : (proposed.height - 2 * Self.bezel) / video.height
         let minimum = 228 / min(video.width, video.height)
         return size(in: available, longEdge: max(minimum, scale) * max(video.width, video.height))
     }
@@ -35,6 +42,10 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
+    private let controls = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                                   backing: .buffered, defer: false)
+    private var hiding: Task<Void, Never>?
+    private var showingControls = false
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -53,6 +64,11 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         backgroundColor = .clear
         hasShadow = true
         title = model == "24117RK2CC" ? "REDMI K80" : model.replacingOccurrences(of: "_", with: " ")
+        controls.isReleasedWhenClosed = false
+        controls.backgroundColor = .clear
+        controls.isOpaque = false
+        controls.hasShadow = true
+        controls.hidesOnDeactivate = false
         delegate = self
         let view = MirrorView(device: device, serial: serial, options: options, phone: PhoneActions(window: self))
         let host = NSHostingView(rootView: view)
@@ -60,6 +76,70 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView = host
         setFrame(initial, display: false)
     }
+
+    func updateControls(_ view: AnyView) {
+        if let host = controls.contentView as? NSHostingView<AnyView> {
+            host.rootView = view
+        } else {
+            let host = NSHostingView(rootView: view)
+            host.sizingOptions = []
+            controls.contentView = host
+        }
+    }
+
+    func hover(_ inside: Bool) {
+        hiding?.cancel()
+        if inside {
+            guard !showingControls, isVisible, !isMiniaturized else { return }
+            showingControls = true
+            positionControls()
+            if controls.parent == nil {
+                controls.alphaValue = 0
+                addChildWindow(controls, ordered: .above)
+                controls.orderFront(nil)
+            }
+            NSAnimationContext.runAnimationGroup {
+                $0.duration = 0.14
+                controls.animator().alphaValue = 1
+            }
+        } else if showingControls {
+            hiding = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled, let self else { return }
+                guard !controls.frame.contains(NSEvent.mouseLocation) else { return }
+                showingControls = false
+                await NSAnimationContext.runAnimationGroup {
+                    $0.duration = 0.14
+                    controls.animator().alphaValue = 0
+                }
+                if !Task.isCancelled && !showingControls { detachControls() }
+            }
+        }
+    }
+
+    private func positionControls() {
+        controls.setFrame(PhoneLayout.controlsFrame(for: frame, in: area), display: true)
+    }
+
+    private func detachControls() {
+        showingControls = false
+        hiding?.cancel()
+        if controls.parent != nil { removeChildWindow(controls) }
+        controls.orderOut(nil)
+    }
+
+    func finishDrag() {
+        setFrameOrigin(CGPoint(x: max(area.minX, min(frame.minX, area.maxX - frame.width)),
+                               y: max(area.minY, min(frame.minY, area.maxY - frame.height))))
+        positionControls()
+        hover(controls.frame.contains(NSEvent.mouseLocation))
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        if showingControls { positionControls() }
+    }
+
+    func windowWillMiniaturize(_ notification: Notification) { detachControls() }
 
     func present() {
         connection?.orderOut(nil)
@@ -70,7 +150,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     func fit(video: CGSize) {
         guard layout.video != video else { return }
-        let edge = max(frame.width, frame.height - PhoneLayout.controls) - 2 * PhoneLayout.bezel
+        let edge = max(frame.width, frame.height) - 2 * PhoneLayout.bezel
         layout = PhoneLayout(video: video)
         apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: restoredFrame == nil ? edge : .infinity)
     }
@@ -84,7 +164,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         if let saved = restoredFrame {
             restoredFrame = nil
             apply(center: CGPoint(x: saved.midX, y: saved.midY),
-                  edge: max(saved.width, saved.height - PhoneLayout.controls) - 2 * PhoneLayout.bezel)
+                  edge: max(saved.width, saved.height) - 2 * PhoneLayout.bezel)
         } else {
             restoredFrame = frame
             apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: .infinity)
@@ -97,6 +177,8 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        detachControls()
+        controls.contentView = nil
         contentView = nil
         connection?.makeKeyAndOrderFront(nil)
         onStop?()
@@ -110,9 +192,24 @@ struct PhoneActions {
 
 struct WindowHandle: NSViewRepresentable {
     final class Handle: NSView {
+        private var dragStart: (mouse: CGPoint, origin: CGPoint)?
+
         override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 { window?.zoom(nil) }
-            else { window?.performDrag(with: event) }
+            guard let phone = window?.parent as? PhoneWindow else { return }
+            if event.clickCount == 2 { phone.zoom(nil) }
+            else { dragStart = (NSEvent.mouseLocation, phone.frame.origin) }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start = dragStart, let phone = window?.parent as? PhoneWindow else { return }
+            let current = NSEvent.mouseLocation
+            phone.setFrameOrigin(CGPoint(x: start.origin.x + current.x - start.mouse.x,
+                                         y: start.origin.y + current.y - start.mouse.y))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            dragStart = nil
+            (window?.parent as? PhoneWindow)?.finishDrag()
         }
     }
 

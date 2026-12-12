@@ -7,6 +7,7 @@ struct MirrorView: View {
     let options: VideoStream.Options
     let phone: PhoneActions
     @State private var hovering = false
+    @State private var pointerAtTop = false
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
@@ -19,24 +20,31 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
 
     var body: some View {
-        VStack(spacing: 0) {
-            controls
-                .frame(maxWidth: 420)
-                .frame(height: PhoneLayout.controls)
-            GeometryReader { proxy in
-                let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
-                let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
-                display
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
-                    .padding(PhoneLayout.bezel)
-                    .background(.black, in: outer)
-                    .overlay {
-                        outer.strokeBorder(LinearGradient(
-                            colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
-                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                            .allowsHitTesting(false)
-                    }
+        GeometryReader { proxy in
+            let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
+            let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            display
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
+                .padding(PhoneLayout.bezel)
+                .background(.black, in: outer)
+                .overlay {
+                    outer.strokeBorder(LinearGradient(
+                        colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+        }
+        .background(ControlHost(phone: phone, content: AnyView(controls)))
+        .onContinuousHover { phase in
+            let atTop: Bool
+            switch phase {
+            case .active(let location): atTop = location.y < 24
+            case .ended: atTop = false
+            }
+            if atTop != pointerAtTop {
+                pointerAtTop = atTop
+                phone.window?.hover(atTop)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -126,6 +134,7 @@ struct MirrorView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 13)
         .frame(height: 34)
+        .onHover { phone.window?.hover($0) }
         .background {
             ZStack {
                 Capsule().fill(Color(white: 0.13))
@@ -137,6 +146,7 @@ struct MirrorView: View {
                 WindowHandle()
             }
         }
+        .environment(\.colorScheme, .dark)
     }
 
     private func trafficLight(_ color: Color, _ symbol: String, _ label: String,
@@ -215,5 +225,15 @@ private struct Display: NSViewRepresentable {
         view.video = video
         view.reverseHorizontal = preferences.reverseHorizontal
         view.contentFollowsFingers = preferences.contentFollowsFingers
+    }
+}
+
+private struct ControlHost: NSViewRepresentable {
+    let phone: PhoneActions
+    let content: AnyView
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        phone.window?.updateControls(content)
     }
 }
