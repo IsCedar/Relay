@@ -15,21 +15,21 @@ struct ConnectionView: View {
 
     @AppStorage("mirror.audio") private var audio = false
     @AppStorage("mirror.clipboard") private var clipboard = false
-    @State private var mirror: String?
+    @State private var mirror: PhoneWindow?
 
     private var wired: Bool {
         devices.contains { $0.usb && $0.id == serial && $0.state == "device" }
     }
 
-    var body: some View {
-        if let mirror {
-            MirrorView(device: mirror, serial: serial, options: .init(audio: audio, clipboard: clipboard)) { self.mirror = nil }
-        } else {
-            settings
-        }
+    private func startMirror() {
+        guard mirror == nil, let device = wired ? serial : wireless else { return }
+        let window = PhoneWindow(connection: NSApp.keyWindow, device: device, serial: serial, model: model,
+                                 options: .init(audio: audio, clipboard: clipboard)) { mirror = nil }
+        mirror = window
+        window.present()
     }
 
-    private var settings: some View {
+    var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                 .font(.system(size: 44)).foregroundStyle(Color.accentColor)
@@ -59,7 +59,7 @@ struct ConnectionView: View {
                         Text("仅在镜像期间生效。自动同步会替换 Mac 剪贴板。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Button("开始镜像") { mirror = wired ? serial : wireless }
+                    Button("开始镜像", action: startMirror)
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -89,7 +89,8 @@ struct ConnectionView: View {
         }
         .multilineTextAlignment(.center)
         .padding(28).frame(width: 420).fixedSize(horizontal: false, vertical: true)
-        .task {
+        .task(id: mirror == nil) {
+            guard mirror == nil else { return }
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(3))

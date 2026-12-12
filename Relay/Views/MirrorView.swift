@@ -5,9 +5,10 @@ struct MirrorView: View {
     let device: String
     let serial: String
     let options: VideoStream.Options
-    let stop: () -> Void
+    let phone: PhoneActions
+    @State private var hovering = false
     @State private var screen = Screen()
-    @State private var size = CGSize(width: 9, height: 19.5)
+    @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
     @State private var screenOff = false
     @State private var audioAvailable: Bool?
@@ -18,6 +19,46 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
 
     var body: some View {
+        VStack(spacing: 0) {
+            controls
+                .frame(maxWidth: 420)
+                .frame(height: PhoneLayout.controls)
+            GeometryReader { proxy in
+                let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
+                let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                display
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
+                    .padding(PhoneLayout.bezel)
+                    .background(.black, in: outer)
+                    .overlay {
+                        outer.strokeBorder(LinearGradient(
+                            colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
+                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .task(id: attempt) {
+            ready = false
+            errorText = nil
+            guard installed else { return }
+            reconnecting = false
+            do {
+                try await VideoStream.mirror(device: device, serial: serial, options: options) { packet in
+                    try Task.checkCancellation()
+                    try await render(packet)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                resetDisplay()
+                errorText = error.localizedDescription
+            }
+        }
+    }
+
+    private var display: some View {
         ZStack {
             Color.black
             Display(screen: screen, channel: ready ? channel : nil, video: size)
@@ -43,17 +84,23 @@ struct MirrorView: View {
                 ProgressView(reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…")
             }
         }
-        .environment(\.colorScheme, .dark)
-        .aspectRatio(size, contentMode: .fit)
-        .frame(minWidth: 300, idealWidth: size.width > size.height ? 820 : 360, maxWidth: .infinity,
-               minHeight: 250, idealHeight: size.width > size.height ? 380 : 760, maxHeight: .infinity)
-        .background(.black)
-        .toolbar {
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                trafficLight(.red, "xmark", "停止镜像") { phone.window?.close() }
+                trafficLight(.yellow, "minus", "最小化") { phone.window?.miniaturize(nil) }
+                trafficLight(.green, "plus", "适应桌面") { phone.window?.zoom(nil) }
+            }
+            .onHover { hovering = $0 }
+            Spacer(minLength: 0)
             Button(screenOff ? "点亮手机" : "手机息屏", systemImage: screenOff ? "sun.max" : "moon") {
                 channel?.send(Control.displayPower(on: screenOff))
                 screenOff.toggle()
             }
             .disabled(!ready || channel == nil)
+            .labelStyle(.iconOnly)
             .help(screenOff ? "点亮手机屏幕" : "关闭手机屏幕并保留镜像")
             Menu {
                 if options.audio {
@@ -71,24 +118,40 @@ struct MirrorView: View {
                 Label("手机操作", systemImage: "ellipsis.circle")
             }
             .disabled(!ready || channel == nil)
-            Button("停止镜像", systemImage: "stop.circle", action: stop)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .fixedSize()
         }
-        .task(id: attempt) {
-            ready = false
-            errorText = nil
-            guard installed else { return }
-            reconnecting = false
-            do {
-                try await VideoStream.mirror(device: device, serial: serial, options: options) { packet in
-                    try Task.checkCancellation()
-                    try await render(packet)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                resetDisplay()
-                errorText = error.localizedDescription
+        .buttonStyle(.plain)
+        .padding(.horizontal, 13)
+        .frame(height: 34)
+        .background {
+            ZStack {
+                Capsule().fill(Color(white: 0.13))
+                Capsule().strokeBorder(.white.opacity(0.18))
+                Text(phone.window?.title ?? "Relay")
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 78)
+                WindowHandle()
             }
         }
+    }
+
+    private func trafficLight(_ color: Color, _ symbol: String, _ label: String,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle().fill(color)
+                .frame(width: 12, height: 12)
+                .overlay {
+                    if hovering {
+                        Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.black.opacity(0.7))
+                    }
+                }
+        }
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private func resetDisplay() {
@@ -116,6 +179,7 @@ struct MirrorView: View {
         case .size(let width, let height):
             guard width > 0, height > 0 else { throw Bridge.Failure("视频尺寸无效。") }
             size = CGSize(width: width, height: height)
+            phone.window?.fit(video: size)
         case .configuration(let bytes):
             renderer.flush()
             try screen.decoder.configure(bytes)
