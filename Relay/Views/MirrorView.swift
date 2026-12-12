@@ -11,6 +11,7 @@ struct MirrorView: View {
     @State private var channel: ControlChannel?
     @State private var screenOff = false
     @State private var audioAvailable: Bool?
+    @State private var reconnecting = false
     @State private var ready = false
     @State private var errorText: String?
     @State private var attempt = 0
@@ -39,7 +40,7 @@ struct MirrorView: View {
                     }
                 }
             } else if !ready {
-                ProgressView("正在连接手机…")
+                ProgressView(reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…")
             }
         }
         .environment(\.colorScheme, .dark)
@@ -76,24 +77,34 @@ struct MirrorView: View {
             ready = false
             errorText = nil
             guard installed else { return }
-            defer {
-                channel = nil
-                screen.layer.sampleBufferRenderer.flush()
-            }
+            reconnecting = false
             do {
-                try await VideoStream.run(device: device, serial: serial, options: options) { packet in
+                try await VideoStream.mirror(device: device, serial: serial, options: options) { packet in
                     try Task.checkCancellation()
                     try await render(packet)
                 }
             } catch {
-                if !Task.isCancelled { errorText = error.localizedDescription }
+                guard !Task.isCancelled else { return }
+                resetDisplay()
+                errorText = error.localizedDescription
             }
         }
+    }
+
+    private func resetDisplay() {
+        ready = false
+        channel = nil
+        screenOff = false
+        audioAvailable = nil
+        screen.layer.sampleBufferRenderer.flush()
     }
 
     @MainActor private func render(_ packet: VideoStream.Packet) throws {
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
+        case .reconnecting:
+            resetDisplay()
+            reconnecting = true
         case .audioAvailable(let available):
             audioAvailable = available
         case .clipboard(let text):

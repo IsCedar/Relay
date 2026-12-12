@@ -47,6 +47,21 @@ actor Bridge {
         return result
     }
 
+    func rediscover(serial: String) throws -> String? {
+        let devices = Device.parse(try run(["devices", "-l"]))
+        if devices.contains(where: { $0.usb && $0.id == serial && $0.state == "device" }) {
+            return serial
+        }
+        if let id = wirelessID(serial: serial, devices: devices) { return id }
+        let services = try run(["mdns", "services"])
+        for target in Device.services(services, serial: serial).reversed() {
+            try Task.checkCancellation()
+            guard let result = try? run(["connect", target]), result.contains("connected to") else { continue }
+            if (try? run(["-s", target, "shell", "getprop", "ro.serialno"])) == serial { return target }
+        }
+        return nil
+    }
+
     func wirelessID(serial: String, devices: [Device]) -> String? {
         for device in devices where !device.usb && device.state == "device" {
             if (try? run(["-s", device.id, "shell", "getprop", "ro.serialno"])) == serial {

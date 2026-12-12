@@ -24,6 +24,36 @@ enum VideoStream {
         var clipboard = false
     }
 
+    static func mirror(device: String, serial: String, options: Options,
+                       receive: @Sendable (Packet) async throws -> Void) async throws {
+        try validate(Data(contentsOf: server))
+        let adb = Bridge()
+        var target: String? = device
+        var failures = 0
+        var lastFailure: ContinuousClock.Instant?
+        while true {
+            try Task.checkCancellation()
+            do {
+                if target == nil {
+                    try await Task.sleep(for: .seconds(min(failures, 5)))
+                    target = try await adb.rediscover(serial: serial)
+                }
+                guard let target else { throw Bridge.Failure("未找到手机，请检查 USB 或无线调试。") }
+                try Task.checkCancellation()
+                try await run(device: target, serial: serial, options: options, receive: receive)
+            } catch {
+                try Task.checkCancellation()
+                if !FileManager.default.fileExists(atPath: server.path) { throw error }
+                if let lastFailure, lastFailure.duration(to: .now) > .seconds(90) { failures = 0 }
+                lastFailure = .now
+                failures += 1
+                if failures >= 7 { throw error }
+                try await receive(.reconnecting)
+                target = nil
+            }
+        }
+    }
+
     static func run(device: String, serial: String, options: Options = Options(),
                     receive: @Sendable (Packet) async throws -> Void) async throws {
         let adb = Bridge()
@@ -83,6 +113,7 @@ enum VideoStream {
     }
 
     enum Packet {
+        case reconnecting
         case audioAvailable(Bool)
         case clipboard(String)
         case control(ControlChannel)
