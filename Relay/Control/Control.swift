@@ -31,6 +31,10 @@ enum Control {
 
     static let copySelection = Data([8, 1])
 
+    static func displayPower(on: Bool) -> Data {
+        Data([10, on ? 1 : 0])
+    }
+
     static func key(_ key: AndroidKey) -> Data {
         var packet = Data()
         for action: UInt8 in [0, 1] {

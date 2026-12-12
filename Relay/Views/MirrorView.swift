@@ -9,6 +9,7 @@ struct MirrorView: View {
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 19.5)
     @State private var channel: ControlChannel?
+    @State private var screenOff = false
     @State private var audioAvailable: Bool?
     @State private var ready = false
     @State private var errorText: String?
@@ -47,6 +48,12 @@ struct MirrorView: View {
                minHeight: 250, idealHeight: size.width > size.height ? 380 : 760, maxHeight: .infinity)
         .background(.black)
         .toolbar {
+            Button(screenOff ? "点亮手机" : "手机息屏", systemImage: screenOff ? "sun.max" : "moon") {
+                channel?.send(Control.displayPower(on: screenOff))
+                screenOff.toggle()
+            }
+            .disabled(!ready || channel == nil)
+            .help(screenOff ? "点亮手机屏幕" : "关闭手机屏幕并保留镜像")
             Menu {
                 if options.audio {
                     Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
