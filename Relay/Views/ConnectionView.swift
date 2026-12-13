@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct ConnectionView: View {
+    private enum Step { case launch, welcome, usb, wireless, manage, mirroring }
+
+    @State private var step = Step.launch
+    @State private var anchor = NSView()
+    @State private var manual = false
+    @State private var confirmForget = false
     @AppStorage("phone") private var serial = ""
     @AppStorage("model") private var model = ""
     @State private var devices: [Device] = []
@@ -21,78 +27,137 @@ struct ConnectionView: View {
         devices.contains { $0.usb && $0.id == serial && $0.state == "device" }
     }
 
+    private var name: String { Device.displayName(model) }
+
     private func startMirror() {
-        guard mirror == nil, let device = wired ? serial : wireless else { return }
-        let window = PhoneWindow(connection: NSApp.keyWindow, device: device, serial: serial, model: model,
-                                 options: .init(audio: audio, clipboard: clipboard)) { mirror = nil }
+        guard mirror == nil, !serial.isEmpty, let host = anchor.window else { return }
+        let device = wired ? serial : (wireless ?? serial)
+        clearFields()
+        pairing = false
+        manual = false
+        let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
+                                 options: .init(audio: audio, clipboard: clipboard)) {
+            mirror = nil
+            step = .manage
+        }
         mirror = window
+        step = .mirroring
         window.present()
     }
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "iphone.gen3.radiowaves.left.and.right")
-                .font(.system(size: 44)).foregroundStyle(Color.accentColor)
-            Text(serial.isEmpty ? "连接 Android 手机" : Device.displayName(model)).font(.title2.bold())
-            if serial.isEmpty {
-                Text("用 USB 连接手机，开启 USB 调试并在手机上允许此 Mac。")
-                ForEach(devices.filter(\.usb), id: \.id) { phone in
-                    if phone.state == "device" {
-                        Button("记住 " + Device.displayName(phone.model)) {
-                            model = phone.model
-                            serial = phone.id
-                            message = ""
-                        }.buttonStyle(.borderedProminent)
-                    } else {
-                        Text(phone.state == "unauthorized" ? "请解锁手机并确认授权" : "USB 设备离线")
-                    }
-                }
-            } else {
-                HStack(spacing: 24) {
-                    status("USB", connected: wired)
-                    status("无线调试", connected: wireless != nil)
-                }
-                if wired || wireless != nil {
-                    Button("开始镜像", action: startMirror)
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                if wireless == nil {
-                    Divider()
-                    Text("在手机开发者选项中开启无线调试。自动发现失败时，可手动输入地址。")
-                    Picker("连接方式", selection: $pairing) {
-                        Text("连接").tag(false)
-                        Text("使用配对码").tag(true)
-                    }.pickerStyle(.segmented).labelsHidden()
-                        .onChange(of: pairing) { _, _ in address = ""; code = ""; message = "" }
-                    TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试主页的 IP 地址和端口", text: $address)
-                    if pairing { SecureField("六位配对码", text: $code) }
-                    Button(pairing ? "配对" : "连接") { Task { await connect() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(busy || !Device.endpoint(address) ||
-                                  (pairing && !code.wholeMatchOfDigits))
-                } else {
-                    Text("无线连接已验证，可以拔掉 USB 数据线。")
-                }
-                Button("忘记此设备") {
-                    serial = ""; model = ""; message = ""; wireless = nil
-                    address = ""; code = ""; pairing = false
-                }.disabled(busy).buttonStyle(.link)
+            switch step {
+            case .launch, .mirroring:
+                ProgressView("正在连接 \(name)…")
+            case .welcome:
+                WelcomeView { step = .usb }
+            case .usb:
+                usbSetup
+            case .wireless, .manage:
+                connection
             }
-            if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }
+            if !message.isEmpty && step != .mirroring {
+                Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
         }
         .multilineTextAlignment(.center)
-        .padding(28).frame(width: 420).fixedSize(horizontal: false, vertical: true)
-        .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
-            mirror?.close()
-        }
-        .task(id: mirror == nil) {
-            guard mirror == nil else { return }
+        .padding(32).frame(width: 440).frame(minHeight: 340)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(WindowAnchor(view: anchor))
+        .animation(.easeInOut(duration: 0.2), value: step)
+        .task(id: step) {
+            if step == .launch {
+                step = serial.isEmpty ? .welcome : .manage
+                return
+            }
+            guard step != .mirroring && step != .welcome else { return }
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
+            mirror?.close()
+            step = serial.isEmpty ? .usb : .manage
+            anchor.window?.makeKeyAndOrderFront(nil)
+        }
+        .alert("忘记 \(name)？", isPresented: $confirmForget) {
+            Button("取消", role: .cancel) {}
+            Button("忘记", role: .destructive) {
+                serial = ""
+                model = ""
+                wireless = nil
+                clearFields()
+                pairing = false
+                manual = false
+                step = .usb
+            }
+        } message: {
+            Text("这会清除 Relay 中的设备记录。要撤销调试授权，请在手机的开发者选项中操作。")
+        }
+    }
+
+    @ViewBuilder private var usbSetup: some View {
+        Image(systemName: "cable.connector").font(.system(size: 46)).foregroundStyle(.tint)
+        Text("连接并信任此 Mac").font(.title.bold())
+        Text("在手机的开发者选项中开启 USB 调试，用数据线连接 Mac。解锁手机并在手机上确认调试授权。")
+        Text("小米手机如无法点击，请同时开启「USB 调试（安全设置）」。")
+            .font(.callout).foregroundStyle(.secondary)
+        if devices.contains(where: { $0.usb && $0.state == "device" }) {
+            ForEach(devices.filter { $0.usb && $0.state == "device" }, id: \.id) { phone in
+                Button("使用 " + Device.displayName(phone.model)) {
+                    model = phone.model
+                    serial = phone.id
+                    retryAfter = .distantPast
+                    message = ""
+                    step = .wireless
+                }.buttonStyle(.borderedProminent)
+            }
+        } else if message.isEmpty {
+            ProgressView(devices.contains(where: { $0.state == "unauthorized" }) ? "等待手机授权…" : "等待 USB 连接…")
+        }
+    }
+
+    @ViewBuilder private var connection: some View {
+        Image(systemName: "iphone.gen3.radiowaves.left.and.right")
+            .font(.system(size: 42)).foregroundStyle(.tint)
+        Text(step == .wireless ? "设置无线连接" : name).font(.title.bold())
+        HStack(spacing: 24) {
+            status("USB", connected: wired)
+            status("无线调试", connected: wireless != nil)
+        }
+        if wireless == nil {
+            Text("将手机与 Mac 连接到同一网络，在手机开发者选项中开启无线调试。若 Mac 请求本地网络权限，请允许访问。")
+                .foregroundStyle(.secondary)
+            DisclosureGroup("连接帮助", isExpanded: $manual) {
+                VStack(spacing: 10) {
+                    Picker("连接方式", selection: $pairing) {
+                        Text("手动连接").tag(false)
+                        Text("使用配对码").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden()
+                        .onChange(of: pairing) { _, _ in clearFields() }
+                    TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试主页的 IP 地址和端口", text: $address)
+                    if pairing { SecureField("六位配对码", text: $code) }
+                    Button(pairing ? "配对" : "连接") { Task { await connect() } }
+                        .disabled(busy || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
+                }.padding(.top, 8)
+            }
+        } else if step == .wireless {
+            Text("已验证 \(name) 的无线连接，可以拔掉数据线。")
+        }
+        if wired || wireless != nil {
+            Button(step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像", action: startMirror)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        }
+        Button("忘记此设备") { confirmForget = true }.disabled(busy).buttonStyle(.link)
+    }
+
+    private func clearFields() {
+        address = ""
+        code = ""
+        message = ""
     }
 
     private func status(_ name: String, connected: Bool) -> some View {
@@ -105,23 +170,26 @@ struct ConnectionView: View {
         busy = true
         defer { busy = false }
         do {
-            devices = Device.parse(try await bridge.run(["devices", "-l"]))
-            guard !serial.isEmpty else { return }
+            let listing = try await bridge.run(["devices", "-l"])
+            try Task.checkCancellation()
+            devices = Device.parse(listing)
+            guard !serial.isEmpty else { message = ""; return }
             wireless = await bridge.wirelessID(serial: serial, devices: devices)
-            if wireless != nil { message = ""; return }
-            guard !pairing, Date() >= retryAfter else { return }
+            if wireless != nil { clearFields(); pairing = false; manual = false; return }
+            guard !manual, !Task.isCancelled, Date() >= retryAfter else { return }
             retryAfter = Date().addingTimeInterval(15)
             let services = try await bridge.run(["mdns", "services"])
-            for target in Device.services(services, serial: serial) {
+            for target in Device.services(services, serial: serial).reversed() {
+                guard !Task.isCancelled, !manual else { return }
                 do {
                     try await verify(target)
                     return
                 } catch {
-                    message = error.localizedDescription
+                    if !Task.isCancelled { message = error.localizedDescription }
                 }
             }
         } catch {
-            message = error.localizedDescription
+            if !Task.isCancelled { message = error.localizedDescription }
         }
     }
 
@@ -131,7 +199,8 @@ struct ConnectionView: View {
         let id = try await bridge.run(["-s", target, "shell", "getprop", "ro.serialno"])
         guard id == serial else { throw Bridge.Failure("此地址对应另一台设备，请核对手机。") }
         wireless = target
-        message = ""
+        manual = false
+        clearFields()
     }
 
     private func connect() async {
@@ -144,6 +213,7 @@ struct ConnectionView: View {
                 code = ""
                 let result = try await bridge.run(["pair", address], input: secret)
                 guard result.contains("Successfully paired") else { throw Bridge.Failure("配对失败，请重新获取配对码。") }
+                manual = false
                 pairing = false
                 address = ""
                 retryAfter = .distantPast
@@ -151,7 +221,7 @@ struct ConnectionView: View {
                 try await verify(address)
             }
         } catch {
-            message = error.localizedDescription
+            if !Task.isCancelled { message = error.localizedDescription }
         }
     }
 }
@@ -160,4 +230,10 @@ private extension String {
     var wholeMatchOfDigits: Bool {
         utf8.count == 6 && utf8.allSatisfy { (48...57).contains($0) }
     }
+}
+
+private struct WindowAnchor: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
