@@ -33,12 +33,12 @@ struct ConnectionView: View {
         VStack(spacing: 16) {
             Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                 .font(.system(size: 44)).foregroundStyle(Color.accentColor)
-            Text(serial.isEmpty ? "连接 Android 手机" : model).font(.title2.bold())
+            Text(serial.isEmpty ? "连接 Android 手机" : Device.displayName(model)).font(.title2.bold())
             if serial.isEmpty {
                 Text("用 USB 连接手机，开启 USB 调试并在手机上允许此 Mac。")
                 ForEach(devices.filter(\.usb), id: \.id) { phone in
                     if phone.state == "device" {
-                        Button("记住 " + phone.model) {
+                        Button("记住 " + Device.displayName(phone.model)) {
                             model = phone.model
                             serial = phone.id
                             message = ""

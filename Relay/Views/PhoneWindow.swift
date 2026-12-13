@@ -69,7 +69,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        title = model == "24117RK2CC" ? "REDMI K80" : model.replacingOccurrences(of: "_", with: " ")
+        title = Device.displayName(model)
         controls.isReleasedWhenClosed = false
         controls.backgroundColor = .clear
         controls.isOpaque = false

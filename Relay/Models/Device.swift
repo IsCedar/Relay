@@ -7,6 +7,11 @@ struct Device: Equatable {
     let usb: Bool
     let state: String
 
+    static func displayName(_ model: String) -> String {
+        if model == "24117RK2CC" { return "REDMI K80" }
+        return model.isEmpty ? "Android" : model.replacingOccurrences(of: "_", with: " ")
+    }
+
     static func parse(_ listing: String) -> [Device] {
         listing.split(separator: "\n").compactMap { line in
             let fields = line.split(whereSeparator: \.isWhitespace).map(String.init)
