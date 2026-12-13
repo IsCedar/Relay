@@ -42,6 +42,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
+    private let placementKey: String
     private let controls = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
     private var hiding: Task<Void, Never>?
@@ -54,9 +55,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
          options: VideoStream.Options, onStop: @escaping () -> Void) {
         self.connection = connection
         self.onStop = onStop
-        let area = connection?.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
-        let center = CGPoint(x: connection?.frame.midX ?? area.midX, y: connection?.frame.midY ?? area.midY)
-        let initial = layout.frame(centeredAt: center, in: area, longEdge: 800)
+        placementKey = "phone.frame." + serial
+        let saved = UserDefaults.standard.string(forKey: placementKey).map(NSRectFromString) ?? .zero
+        let display = NSScreen.screens.first { !$0.frame.intersection(saved).isEmpty } ?? connection?.screen ?? NSScreen.main
+        let area = display?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let anchor = saved.isEmpty ? connection?.frame ?? area : saved
+        let center = CGPoint(x: anchor.midX, y: anchor.midY)
+        let edge = saved.isEmpty ? 800 : max(saved.width, saved.height) - 2 * PhoneLayout.bezel
+        let initial = layout.frame(centeredAt: center, in: area, longEdge: edge)
         super.init(contentRect: initial, styleMask: [.borderless, .resizable, .miniaturizable, .closable],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
@@ -177,6 +183,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: placementKey)
         detachControls()
         controls.contentView = nil
         contentView = nil
