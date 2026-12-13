@@ -7,6 +7,6 @@ import SwiftUI
         }
         .windowResizability(.contentSize)
 
-        Settings { ScrollSettings() }
+        Settings { RelaySettings() }
     }
 }

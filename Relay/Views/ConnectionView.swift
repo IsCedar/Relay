@@ -13,7 +13,7 @@ struct ConnectionView: View {
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
-    @AppStorage("mirror.audio") private var audio = false
+    @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
     @State private var mirror: PhoneWindow?
 
@@ -53,12 +53,6 @@ struct ConnectionView: View {
                     status("无线调试", connected: wireless != nil)
                 }
                 if wired || wireless != nil {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Toggle("在 Mac 上播放手机音频", isOn: $audio)
-                        Toggle("自动将手机复制的文本同步到 Mac", isOn: $clipboard)
-                        Text("仅在镜像期间生效。自动同步会替换 Mac 剪贴板。")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
                     Button("开始镜像", action: startMirror)
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -89,6 +83,9 @@ struct ConnectionView: View {
         }
         .multilineTextAlignment(.center)
         .padding(28).frame(width: 420).fixedSize(horizontal: false, vertical: true)
+        .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
+            mirror?.close()
+        }
         .task(id: mirror == nil) {
             guard mirror == nil else { return }
             while !Task.isCancelled {
