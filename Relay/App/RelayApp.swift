@@ -3,6 +3,8 @@ import SwiftUI
 @main struct Relay: App {
     @NSApplicationDelegateAdaptor(RelayDelegate.self) private var delegate
 
+    init() { SingleInstance.enforce() }
+
     var body: some Scene {
         Window("Relay", id: "connection") {
             ConnectionView()
