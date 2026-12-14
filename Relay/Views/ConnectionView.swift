@@ -1,7 +1,12 @@
 import SwiftUI
 
+@MainActor final class ReopenRequest {
+    static let notification = Notification.Name("Relay.reopen")
+    var handled = false
+}
+
 struct ConnectionView: View {
-    private enum Step { case launch, welcome, usb, wireless, manage, mirroring }
+    private enum Step { case launch, welcome, usb, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
     @State private var anchor = NSView()
@@ -40,16 +45,37 @@ struct ConnectionView: View {
         let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
                                  options: .init(audio: audio, screenOff: screenOff, clipboard: clipboard)) {
             mirror = nil
-            step = .manage
+            step = .idle
         }
         mirror = window
         step = .mirroring
+        host.orderOut(nil)
         window.present()
+    }
+
+    private func bringForward(_ window: NSWindow) {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func reopen(_ request: ReopenRequest) {
+        guard let host = anchor.window, !request.handled else { return }
+        request.handled = true
+        if let mirror {
+            bringForward(mirror)
+        } else if step == .idle && autoConnect && !serial.isEmpty {
+            startMirror()
+        } else {
+            if step == .idle { step = serial.isEmpty ? .welcome : .manage }
+            bringForward(host)
+        }
     }
 
     var body: some View {
         VStack(spacing: 16) {
             switch step {
+            case .idle:
+                EmptyView()
             case .launch, .mirroring:
                 ProgressView("正在连接 \(name)…")
             case .welcome:
@@ -80,16 +106,19 @@ struct ConnectionView: View {
                 startMirror()
                 return
             }
-            guard step != .mirroring && step != .welcome else { return }
+            guard step == .usb || step == .wireless || step == .manage else { return }
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ReopenRequest.notification)) { note in
+            if let request = note.object as? ReopenRequest { reopen(request) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
             mirror?.close()
             step = serial.isEmpty ? .usb : .manage
-            anchor.window?.makeKeyAndOrderFront(nil)
+            if let host = anchor.window { bringForward(host) }
         }
         .alert("忘记 \(name)？", isPresented: $confirmForget) {
             Button("取消", role: .cancel) {}

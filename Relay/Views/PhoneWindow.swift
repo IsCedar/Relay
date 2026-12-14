@@ -38,7 +38,6 @@ struct PhoneLayout {
 }
 
 final class PhoneWindow: NSWindow, NSWindowDelegate {
-    private weak var connection: NSWindow?
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
@@ -53,7 +52,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     init(connection: NSWindow?, device: String, serial: String, model: String,
          options: VideoStream.Options, onStop: @escaping () -> Void) {
-        self.connection = connection
         self.onStop = onStop
         placementKey = "phone.frame." + serial
         let saved = UserDefaults.standard.string(forKey: placementKey).map(NSRectFromString) ?? .zero
@@ -148,7 +146,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     func windowWillMiniaturize(_ notification: Notification) { detachControls() }
 
     func present() {
-        connection?.orderOut(nil)
         makeKeyAndOrderFront(nil)
     }
 
@@ -187,7 +184,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         detachControls()
         controls.contentView = nil
         contentView = nil
-        connection?.makeKeyAndOrderFront(nil)
         onStop?()
         onStop = nil
     }

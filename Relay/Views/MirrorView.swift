@@ -49,10 +49,10 @@ struct MirrorView: View {
         }
         .environment(\.colorScheme, .dark)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
-            phone.window?.close()
+            NotificationCenter.default.post(name: .manageConnection, object: nil)
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
-            phone.window?.close()
+            NotificationCenter.default.post(name: .manageConnection, object: nil)
         }
         .task(id: attempt) {
             ready = false
@@ -80,7 +80,7 @@ struct MirrorView: View {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
                     Button("重试") { attempt += 1 }
-                    Button("连接帮助") { phone.window?.close() }
+                    Button("连接帮助") { NotificationCenter.default.post(name: .manageConnection, object: nil) }
                 }.padding()
             } else if !installed {
                 VStack(spacing: 12) {
