@@ -51,12 +51,23 @@ struct MirrorView: View {
         .environment(\.colorScheme, .dark)
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
-            let bridge = Bridge()
             while !Task.isCancelled {
-                let panel = await PhysicalDisplay.read(device: connection.device, using: bridge)
+                // Separate bridges let both queries run at once inside the watchdog window.
+                async let panelReading = PhysicalDisplay.read(device: connection.device, using: Bridge())
+                async let stateReading = PhonePower.read(device: connection.device, using: Bridge())
+                let (panel, state) = await (panelReading, stateReading)
                 guard !Task.isCancelled, channel === connection else { return }
-                guard panel == .off else {
-                    pause(panel == .unknown ? "无法确认手机屏幕状态。" : "手机正在使用中。")
+                if panel == .unknown || state.power == .unknown {
+                    pause("无法确认手机状态。")
+                    return
+                }
+                // The power key sleeps and locks Android while the panel is already off.
+                if state.power == .asleep || state.keyguardLocked {
+                    pause("手机已锁定，请先在手机上解锁。")
+                    return
+                }
+                if panel != .off {
+                    pause("手机正在使用中。")
                     return
                 }
                 lastConfirmation = .now
@@ -65,20 +76,13 @@ struct MirrorView: View {
         }
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
-            // Bound the phone-side log reader even if the Wi-Fi transport disappears.
             while !Task.isCancelled {
-                let start = ContinuousClock.now
-                let event = await WakeMonitor.firstEvent(device: connection.device)
-                guard !Task.isCancelled, channel === connection else { return }
-                switch event {
-                case .cancelled: return
-                case .disconnected:
-                    if start.duration(to: .now) >= .seconds(29) { continue }
-                    pause("手机唤醒监听已断开。")
-                case .wake, .displayOn, .doze:
-                    pause("手机正在使用中。")
+                if await VolumeHandoff.waitForDoublePress(device: connection.device) {
+                    guard !Task.isCancelled, channel === connection else { return }
+                    pause("已切回手机。")
+                    return
                 }
-                return
+                try? await Task.sleep(for: .seconds(1))
             }
         }
         .task(id: lastConfirmation) {
@@ -182,7 +186,7 @@ struct MirrorView: View {
             }
             if power == .awake {
                 if state.keyguardLocked {
-                    pause("请在手机上解锁后继续。")
+                    pause("手机已锁定，请先在手机上解锁。")
                     throw CancellationError()
                 }
                 if wasAsleep {
@@ -234,7 +238,7 @@ struct MirrorView: View {
             }
             .disabled(!panelConfirmed)
             .labelStyle(.iconOnly)
-            .help("暂停镜像并切回手机")
+            .help("暂停镜像并切回手机，也可在手机上连按两下音量键")
             Menu {
                 if options.audio {
                     Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")

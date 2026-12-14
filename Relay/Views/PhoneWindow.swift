@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import LocalAuthentication
 
 struct PhoneLayout {
     static let bezel: CGFloat = 6
@@ -111,10 +112,16 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     private func resumeFromPhone() {
         guard phonePauseReason != nil, makeMirror != nil else { return }
-        privacy.recheck()
-        guard !privacy.paused else { return }
-        phonePauseReason = nil
-        showMirror()
+        // The phone stays unlocked while handed back, so taking it over again needs the Mac owner.
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机") { success, _ in
+            Task { @MainActor [weak self] in
+                guard success, let self, self.phonePauseReason != nil else { return }
+                self.privacy.recheck()
+                guard !self.privacy.paused else { return }
+                self.phonePauseReason = nil
+                self.showMirror()
+            }
+        }
     }
 
     private func showPrivacyScreen(macLocked: Bool) {
@@ -127,7 +134,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         let host = NSHostingView(rootView: VStack(spacing: 10) {
             VStack(spacing: 8) {
                 Image(systemName: macLocked ? "lock.fill" : "iphone").font(.title)
-                Text("镜像已暂停").font(.headline)
+                Text(macLocked ? "镜像已暂停" : "正在手机上使用").font(.headline)
                 Text(reason ?? "")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
