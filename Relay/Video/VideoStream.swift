@@ -32,6 +32,7 @@ enum VideoStream {
         var target: String? = device
         if device == serial {
             // A saved USB serial may now be reachable only through a wireless transport.
+            try Task.checkCancellation()
             target = (try? await adb.rediscover(serial: serial)) ?? device
         }
         var failures = 0
@@ -44,7 +45,6 @@ enum VideoStream {
                     target = try await adb.rediscover(serial: serial)
                 }
                 guard let target else { throw Bridge.Failure("未找到手机，请检查 USB 或无线调试。") }
-                try Task.checkCancellation()
                 try await run(device: target, serial: serial, options: options, receive: receive)
             } catch {
                 try Task.checkCancellation()
@@ -63,6 +63,7 @@ enum VideoStream {
                     receive: @Sendable (Packet) async throws -> Void) async throws {
         let adb = Bridge()
         let target = ["-s", device]
+        try Task.checkCancellation()
         guard !serial.isEmpty, try await adb.run(target + ["shell", "getprop", "ro.serialno"]) == serial else {
             throw Bridge.Failure("手机身份验证失败，请重新连接。")
         }
@@ -70,10 +71,12 @@ enum VideoStream {
         let id = String(format: "%08x", Int32.random(in: 1...Int32.max))
         let remote = "/data/local/tmp/relay-\(id).jar"
         let socket = "localabstract:scrcpy_\(id)"
+        try Task.checkCancellation()
         let port = try await adb.run(target + ["forward", "tcp:0", socket])
         do {
             try Task.checkCancellation()
             _ = try await adb.run(target + ["push", server.path, remote])
+            try Task.checkCancellation()
             try await stream(target: target, remote: remote, id: id, port: port, options: options, receive: receive)
         } catch {
             _ = try? await adb.run(target + ["forward", "--remove", "tcp:" + port])
