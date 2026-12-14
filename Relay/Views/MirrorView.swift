@@ -12,7 +12,7 @@ struct MirrorView: View {
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
     @State private var power = PhonePower.unknown
-    @State private var panelConfirmed = false
+    @State private var lastConfirmation: ContinuousClock.Instant?
     @State private var audioAvailable: Bool?
     @State private var reconnecting = false
     @State private var ready = false
@@ -49,6 +49,46 @@ struct MirrorView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .task(id: monitoredChannel) {
+            guard panelConfirmed, let connection = channel else { return }
+            let bridge = Bridge()
+            while !Task.isCancelled {
+                let panel = await PhysicalDisplay.read(device: connection.device, using: bridge)
+                guard !Task.isCancelled, channel === connection else { return }
+                guard panel == .off else {
+                    pause(panel == .unknown ? "无法确认手机屏幕状态。" : "手机正在使用中。")
+                    return
+                }
+                lastConfirmation = .now
+                try? await Task.sleep(for: .milliseconds(650))
+            }
+        }
+        .task(id: monitoredChannel) {
+            guard panelConfirmed, let connection = channel else { return }
+            // Bound the phone-side log reader even if the Wi-Fi transport disappears.
+            while !Task.isCancelled {
+                let start = ContinuousClock.now
+                let event = await WakeMonitor.firstEvent(device: connection.device)
+                guard !Task.isCancelled, channel === connection else { return }
+                switch event {
+                case .cancelled: return
+                case .disconnected:
+                    if start.duration(to: .now) >= .seconds(29) { continue }
+                    pause("手机唤醒监听已断开。")
+                case .wake, .displayOn, .doze:
+                    pause("手机正在使用中。")
+                }
+                return
+            }
+        }
+        .task(id: lastConfirmation) {
+            guard let deadline = lastConfirmation, let connection = channel else { return }
+            do { try await Task.sleep(until: deadline + .seconds(2), clock: .continuous) }
+            catch { return }
+            guard !Task.isCancelled, channel === connection,
+                  lastConfirmation == deadline else { return }
+            pause("手机屏幕状态检查超时。")
+        }
         .task(id: attempt) {
             ready = false
             errorText = nil
@@ -109,6 +149,12 @@ struct MirrorView: View {
         }
     }
 
+    private var panelConfirmed: Bool { lastConfirmation != nil }
+
+    private var monitoredChannel: ObjectIdentifier? {
+        panelConfirmed ? channel.map(ObjectIdentifier.init) : nil
+    }
+
     private var connectionMessage: String {
         if channel != nil && !panelConfirmed { return "正在确认手机已息屏…" }
         return reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…"
@@ -155,7 +201,7 @@ struct MirrorView: View {
             let panel = await PhysicalDisplay.read(device: connection.device, using: bridge)
             try checkSession(connection)
             if panel == .off {
-                panelConfirmed = true
+                lastConfirmation = .now
                 return
             }
             if panel != .on { break }
@@ -245,7 +291,7 @@ struct MirrorView: View {
 
     private func resetDisplay() {
         power = .unknown
-        panelConfirmed = false
+        lastConfirmation = nil
         ready = false
         channel = nil
         audioAvailable = nil
