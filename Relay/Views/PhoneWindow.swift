@@ -83,9 +83,12 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         }
         setFrame(initial, display: false)
         privacy.recheck()
-        if !privacy.paused { showMirror() }
         observation = privacy.$paused.removeDuplicates().sink { [weak self] paused in
-            if paused { self?.showPrivacyScreen() }
+            if paused {
+                self?.showPrivacyScreen()
+            } else {
+                self?.showMirror()
+            }
         }
     }
 
@@ -102,12 +105,8 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         let host = NSHostingView(rootView: VStack(spacing: 14) {
             Image(systemName: "lock.fill").font(.largeTitle)
             Text("镜像已暂停").font(.headline)
-            Text("请解锁 Mac 后继续").foregroundStyle(.secondary)
-            Button("继续镜像") { [weak self] in
-                guard let self else { return }
-                privacy.recheck()
-                if !privacy.paused { showMirror() }
-            }
+            Text("解锁 Mac 后将自动恢复").foregroundStyle(.secondary)
+            Button("重新检查") { [weak self] in self?.privacy.recheck() }
             Button("停止镜像") { [weak self] in self?.close() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
