@@ -74,6 +74,7 @@ struct MirrorView: View {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
                     Button("重试") { attempt += 1 }
+                    Button("连接帮助") { phone.window?.close() }
                 }.padding()
             } else if !installed {
                 VStack(spacing: 12) {

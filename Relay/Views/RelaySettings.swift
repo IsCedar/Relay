@@ -12,6 +12,7 @@ struct ScrollPreferences: DynamicProperty {
 struct RelaySettings: View {
     @AppStorage("phone") private var phone = ""
     @AppStorage("model") private var model = ""
+    @AppStorage("mirror.autoConnect") private var autoConnect = true
     @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
     private var preferences = ScrollPreferences()
@@ -38,6 +39,7 @@ struct RelaySettings: View {
                         NotificationCenter.default.post(name: .manageConnection, object: nil)
                     }
                 }
+                Toggle("启动 Relay 时自动连接已记住的手机", isOn: $autoConnect)
             } header: {
                 Text("设备")
             } footer: {

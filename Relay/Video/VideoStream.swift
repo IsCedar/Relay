@@ -29,6 +29,10 @@ enum VideoStream {
         try validate(Data(contentsOf: server))
         let adb = Bridge()
         var target: String? = device
+        if device == serial {
+            // A saved USB serial may now be reachable only through a wireless transport.
+            target = (try? await adb.rediscover(serial: serial)) ?? device
+        }
         var failures = 0
         var lastFailure: ContinuousClock.Instant?
         while true {

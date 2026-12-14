@@ -7,6 +7,7 @@ struct ConnectionView: View {
     @State private var anchor = NSView()
     @State private var manual = false
     @State private var confirmForget = false
+    @AppStorage("mirror.autoConnect") private var autoConnect = true
     @AppStorage("phone") private var serial = ""
     @AppStorage("model") private var model = ""
     @State private var devices: [Device] = []
@@ -68,7 +69,14 @@ struct ConnectionView: View {
         .animation(.easeInOut(duration: 0.2), value: step)
         .task(id: step) {
             if step == .launch {
-                step = serial.isEmpty ? .welcome : .manage
+                if serial.isEmpty { step = .welcome; return }
+                guard autoConnect else { step = .manage; return }
+                while anchor.window == nil {
+                    if Task.isCancelled { return }
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+                guard !Task.isCancelled else { return }
+                startMirror()
                 return
             }
             guard step != .mirroring && step != .welcome else { return }
