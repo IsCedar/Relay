@@ -48,6 +48,12 @@ struct MirrorView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
+            phone.window?.close()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
+            phone.window?.close()
+        }
         .task(id: attempt) {
             ready = false
             errorText = nil
