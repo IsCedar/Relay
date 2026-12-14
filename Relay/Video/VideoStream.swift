@@ -78,7 +78,7 @@ enum VideoStream {
             try Task.checkCancellation()
             _ = try await adb.run(target + ["push", server.path, remote])
             try Task.checkCancellation()
-            try await stream(target: target, remote: remote, id: id, port: port, options: options, receive: receive)
+            try await stream(device: device, remote: remote, id: id, port: port, options: options, receive: receive)
         } catch {
             _ = try? await adb.run(target + ["forward", "--remove", "tcp:" + port])
             _ = try? await adb.run(target + ["shell", "rm", "-f", remote])
@@ -86,9 +86,9 @@ enum VideoStream {
         }
     }
 
-    private static func stream(target: [String], remote: String, id: String, port: String, options: Options,
+    private static func stream(device: String, remote: String, id: String, port: String, options: Options,
                                receive: @Sendable (Packet) async throws -> Void) async throws -> Never {
-        let process = try Bridge.process(target + [
+        let process = try Bridge.process(["-s", device,
             "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
             "scid=" + id, "tunnel_forward=true", "audio=\(options.audio)", "audio_codec=raw", "control=true",
             "clipboard_autosync=\(options.clipboard)", "power_on=false", "video_codec=h264",
@@ -102,7 +102,7 @@ enum VideoStream {
         defer { close(fd) }
         let audio = options.audio ? try connectSocket(port: number, video: false) : nil
         defer { if let audio { close(audio) } }
-        let channel = try ControlChannel(socket: connectSocket(port: number, video: false))
+        let channel = try ControlChannel(socket: connectSocket(port: number, video: false), device: device)
         defer { channel.stop() }
         try await receive(.control(channel))
         async let _: Void = playAudio(audio, receive: receive)

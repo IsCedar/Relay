@@ -3,8 +3,10 @@ import Foundation
 final class ControlChannel: Sendable {
     private let queue = DispatchQueue(label: "local.relay.control")
     let socket: Int32
+    let device: String
 
-    init(socket: Int32) throws {
+    init(socket: Int32, device: String) throws {
+        self.device = device
         self.socket = socket
         var enabled: Int32 = 1
         var timeout = timeval(tv_sec: 1, tv_usec: 0)

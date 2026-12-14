@@ -11,6 +11,7 @@ struct MirrorView: View {
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
+    @State private var power = PhonePower.unknown
     @State private var screenOff = false
     @State private var audioAvailable: Bool?
     @State private var reconnecting = false
@@ -48,6 +49,16 @@ struct MirrorView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .task(id: channel.map(ObjectIdentifier.init)) {
+            guard let connection = channel else { return }
+            let bridge = Bridge()
+            while !Task.isCancelled && !MirrorPrivacy.shared.paused {
+                let state = await PhonePower.read(device: connection.device, using: bridge)
+                guard !Task.isCancelled, connection === channel else { return }
+                power = state
+                try? await Task.sleep(for: state == .asleep ? .milliseconds(800) : .seconds(3))
+            }
+        }
         .task(id: attempt) {
             ready = false
             errorText = nil
@@ -70,7 +81,7 @@ struct MirrorView: View {
     private var display: some View {
         ZStack {
             Color.black
-            Display(screen: screen, channel: ready ? channel : nil, video: size)
+            Display(screen: screen, channel: ready && power != .asleep ? channel : nil, video: size)
             if let errorText {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
@@ -90,6 +101,18 @@ struct MirrorView: View {
                         }
                     }
                 }
+            } else if power == .asleep {
+                Button(action: wakePhone) {
+                    VStack(spacing: 14) {
+                        Image(systemName: "moon.zzz.fill").font(.largeTitle)
+                        Text("手机已休眠").font(.headline)
+                        Text("点击唤醒手机").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else if !ready {
                 ProgressView(reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…")
             }
@@ -176,6 +199,7 @@ struct MirrorView: View {
     }
 
     private func resetDisplay() {
+        power = .unknown
         ready = false
         channel = nil
         screenOff = false
