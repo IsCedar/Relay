@@ -42,6 +42,8 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private let privacy = MirrorPrivacy.shared
     private var observation: AnyCancellable?
     private var makeMirror: (() -> MirrorView)?
+    fileprivate private(set) var generation: UUID?
+    private var phonePauseReason: String?
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
@@ -84,32 +86,67 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         setFrame(initial, display: false)
         privacy.recheck()
         observation = privacy.$paused.removeDuplicates().sink { [weak self] paused in
-            if paused {
-                self?.showPrivacyScreen()
+            guard let self else { return }
+            if paused || phonePauseReason != nil {
+                showPrivacyScreen(macLocked: paused)
             } else {
-                self?.showMirror()
+                showMirror()
             }
         }
     }
 
     private func showMirror() {
-        guard let makeMirror else { return }
+        guard let makeMirror, generation == nil, phonePauseReason == nil else { return }
+        generation = UUID()
         let host = NSHostingView(rootView: makeMirror())
         host.sizingOptions = []
         contentView = host
     }
 
-    private func showPrivacyScreen() {
+    func pauseForPhone(_ reason: String) {
+        guard generation != nil else { return }
+        phonePauseReason = reason
+        showPrivacyScreen(macLocked: privacy.paused)
+    }
+
+    private func resumeFromPhone() {
+        guard phonePauseReason != nil, makeMirror != nil else { return }
+        privacy.recheck()
+        guard !privacy.paused else { return }
+        phonePauseReason = nil
+        showMirror()
+    }
+
+    private func showPrivacyScreen(macLocked: Bool) {
+        generation = nil
+        contentView?.isHidden = true
         detachControls()
         controls.contentView = nil
-        let host = NSHostingView(rootView: VStack(spacing: 14) {
-            Image(systemName: "lock.fill").font(.largeTitle)
-            Text("镜像已暂停").font(.headline)
-            Text("解锁 Mac 后将自动恢复").foregroundStyle(.secondary)
-            Button("重新检查") { [weak self] in self?.privacy.recheck() }
+        contentView = nil
+        let reason = macLocked ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复" : "请先解锁 Mac") : phonePauseReason
+        let host = NSHostingView(rootView: VStack(spacing: 10) {
+            VStack(spacing: 8) {
+                Image(systemName: macLocked ? "lock.fill" : "iphone").font(.title)
+                Text("镜像已暂停").font(.headline)
+                Text(reason ?? "")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .allowsHitTesting(false)
+            if macLocked {
+                Button("重新检查") { [weak self] in self?.privacy.recheck() }
+            } else {
+                Button("继续镜像") { [weak self] in self?.resumeFromPhone() }
+                    .buttonStyle(.borderedProminent)
+                Button("管理连接") {
+                    NotificationCenter.default.post(name: .manageConnection, object: nil)
+                }
+            }
             Button("停止镜像") { [weak self] in self?.close() }
         }
+        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(WindowHandle())
         .background(.black, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .environment(\.colorScheme, .dark))
         host.sizingOptions = []
@@ -127,6 +164,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func hover(_ inside: Bool) {
+        guard generation != nil else { return }
         hiding?.cancel()
         if inside {
             guard !showingControls, isVisible, !isMiniaturized else { return }
@@ -215,6 +253,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        generation = nil
         observation = nil
         makeMirror = nil
         UserDefaults.standard.set(NSStringFromRect(frame), forKey: placementKey)
@@ -226,8 +265,24 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 }
 
-struct PhoneActions {
-    weak var window: PhoneWindow?
+@MainActor struct PhoneActions {
+    private weak var owner: PhoneWindow?
+    private let generation: UUID?
+
+    init(window: PhoneWindow?) {
+        owner = window
+        generation = window?.generation
+    }
+
+    // A cancelled stream can still deliver events after a manual restart.
+    var window: PhoneWindow? {
+        guard let generation, owner?.generation == generation else { return nil }
+        return owner
+    }
+
+    func pauseForPhone(_ reason: String) {
+        window?.pauseForPhone(reason)
+    }
 }
 
 struct WindowHandle: NSViewRepresentable {
@@ -235,13 +290,13 @@ struct WindowHandle: NSViewRepresentable {
         private var dragStart: (mouse: CGPoint, origin: CGPoint)?
 
         override func mouseDown(with event: NSEvent) {
-            guard let phone = window?.parent as? PhoneWindow else { return }
+            guard let phone = (window?.parent ?? window) as? PhoneWindow else { return }
             if event.clickCount == 2 { phone.zoom(nil) }
             else { dragStart = (NSEvent.mouseLocation, phone.frame.origin) }
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let start = dragStart, let phone = window?.parent as? PhoneWindow else { return }
+            guard let start = dragStart, let phone = (window?.parent ?? window) as? PhoneWindow else { return }
             let current = NSEvent.mouseLocation
             phone.setFrameOrigin(CGPoint(x: start.origin.x + current.x - start.mouse.x,
                                          y: start.origin.y + current.y - start.mouse.y))
@@ -249,7 +304,7 @@ struct WindowHandle: NSViewRepresentable {
 
         override func mouseUp(with event: NSEvent) {
             dragStart = nil
-            (window?.parent as? PhoneWindow)?.finishDrag()
+            ((window?.parent ?? window) as? PhoneWindow)?.finishDrag()
         }
     }
 

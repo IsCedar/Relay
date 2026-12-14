@@ -135,6 +135,13 @@ struct MirrorView: View {
         }
     }
 
+    private func pause(_ reason: String) {
+        let connection = channel
+        resetDisplay()
+        phone.pauseForPhone(reason)
+        connection?.stop()
+    }
+
     private func wakePhone() {
         guard !MirrorPrivacy.shared.paused else { return }
         channel?.send(Control.key(.wakeUp))
@@ -153,13 +160,17 @@ struct MirrorView: View {
                 .disabled(channel == nil)
                 .labelStyle(.iconOnly)
                 .help("唤醒休眠中的手机，不会解锁")
-            Button(screenOff ? "点亮手机" : "手机息屏", systemImage: screenOff ? "sun.max" : "moon") {
-                channel?.send(Control.displayPower(on: screenOff))
-                screenOff.toggle()
+            Button(screenOff ? "切回手机" : "手机息屏", systemImage: screenOff ? "iphone" : "moon") {
+                if screenOff {
+                    pause("已切回手机。")
+                } else {
+                    channel?.send(Control.displayPower(on: false))
+                    screenOff = true
+                }
             }
             .disabled(!ready || channel == nil)
             .labelStyle(.iconOnly)
-            .help(screenOff ? "点亮手机屏幕" : "关闭手机屏幕并保留镜像")
+            .help(screenOff ? "暂停镜像并切回手机" : "关闭手机屏幕并保留镜像")
             Menu {
                 if options.audio {
                     Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
@@ -221,11 +232,12 @@ struct MirrorView: View {
         channel = nil
         screenOff = false
         audioAvailable = nil
-        screen.layer.sampleBufferRenderer.flush()
+        screen.layer.isHidden = true
+        screen.layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
     }
 
     @MainActor private func render(_ packet: VideoStream.Packet) throws {
-        guard !Task.isCancelled, !MirrorPrivacy.shared.paused else { throw CancellationError() }
+        guard !Task.isCancelled, !MirrorPrivacy.shared.paused, phone.window != nil else { throw CancellationError() }
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
         case .reconnecting:
@@ -249,6 +261,7 @@ struct MirrorView: View {
             if renderer.status == .failed { throw Bridge.Failure("视频解码失败，请重试。") }
             renderer.enqueue(try screen.decoder.sample(bytes))
             if !ready {
+                screen.layer.isHidden = false
                 ready = true
                 if options.screenOff {
                     channel?.send(Control.displayPower(on: false))
