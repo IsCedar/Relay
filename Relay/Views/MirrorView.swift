@@ -12,6 +12,7 @@ struct MirrorView: View {
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
     @State private var power = PhonePower.unknown
+    @State private var keyguardLocked = false
     @State private var screenOff = false
     @State private var audioAvailable: Bool?
     @State private var reconnecting = false
@@ -55,8 +56,9 @@ struct MirrorView: View {
             while !Task.isCancelled && !MirrorPrivacy.shared.paused {
                 let state = await PhonePower.read(device: connection.device, using: bridge)
                 guard !Task.isCancelled, connection === channel else { return }
-                power = state
-                try? await Task.sleep(for: state == .asleep ? .milliseconds(800) : .seconds(3))
+                power = state.power
+                keyguardLocked = state.keyguardLocked
+                try? await Task.sleep(for: state.power == .asleep ? .milliseconds(800) : .seconds(3))
             }
         }
         .task(id: attempt) {
@@ -115,6 +117,20 @@ struct MirrorView: View {
                 .buttonStyle(.plain)
             } else if !ready {
                 ProgressView(reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…")
+            }
+        }
+        .overlay(alignment: .top) {
+            if ready && power == .awake && keyguardLocked {
+                Text("若解锁界面黑屏，请在手机上解锁")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 10)
+                    .padding(.top, 40)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -200,6 +216,7 @@ struct MirrorView: View {
 
     private func resetDisplay() {
         power = .unknown
+        keyguardLocked = false
         ready = false
         channel = nil
         screenOff = false
