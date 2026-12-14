@@ -96,6 +96,11 @@ struct MirrorView: View {
         }
     }
 
+    private func wakePhone() {
+        guard !MirrorPrivacy.shared.paused else { return }
+        channel?.send(Control.key(.wakeUp))
+    }
+
     private var controls: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
@@ -105,6 +110,10 @@ struct MirrorView: View {
             }
             .onHover { hovering = $0 }
             Spacer(minLength: 0)
+            Button("唤醒手机", systemImage: "sunrise", action: wakePhone)
+                .disabled(channel == nil)
+                .labelStyle(.iconOnly)
+                .help("唤醒休眠中的手机，不会解锁")
             Button(screenOff ? "点亮手机" : "手机息屏", systemImage: screenOff ? "sun.max" : "moon") {
                 channel?.send(Control.displayPower(on: screenOff))
                 screenOff.toggle()
@@ -144,7 +153,7 @@ struct MirrorView: View {
                 Text(phone.window?.title ?? "Relay")
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
-                    .padding(.horizontal, 78)
+                    .padding(.horizontal, 96)
                 WindowHandle()
             }
         }

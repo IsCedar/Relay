@@ -23,7 +23,7 @@ struct VideoPoint: Equatable {
 
 enum AndroidKey: UInt32 {
     case home = 3, back = 4, up = 19, down = 20, left = 21, right = 22
-    case tab = 61, enter = 66, backspace = 67, delete = 112, recent = 187
+    case tab = 61, enter = 66, backspace = 67, delete = 112, recent = 187, wakeUp = 224
 }
 
 enum Control {
