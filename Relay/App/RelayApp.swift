@@ -16,6 +16,15 @@ import SwiftUI
 }
 
 final class RelayDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for case let phone as PhoneWindow in sender.windows where phone.contentView != nil {
+            phone.close()
+        }
+        return MirrorShutdown.shared.terminate {
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let request = ReopenRequest()
         NotificationCenter.default.post(name: ReopenRequest.notification, object: request)

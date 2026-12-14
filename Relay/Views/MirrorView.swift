@@ -57,7 +57,8 @@ struct MirrorView: View {
         .task(id: attempt) {
             ready = false
             errorText = nil
-            guard installed else { return }
+            guard installed, MirrorShutdown.shared.begin() else { return }
+            defer { MirrorShutdown.shared.end() }
             reconnecting = false
             do {
                 try await VideoStream.mirror(device: device, serial: serial, options: options) { packet in
