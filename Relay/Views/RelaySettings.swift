@@ -14,6 +14,7 @@ struct RelaySettings: View {
     @AppStorage("model") private var model = ""
     @AppStorage("mirror.autoConnect") private var autoConnect = true
     @AppStorage("mirror.audio") private var audio = true
+    @AppStorage("mirror.screenOff") private var screenOff = false
     @AppStorage("mirror.clipboard") private var clipboard = false
     private var preferences = ScrollPreferences()
 
@@ -48,11 +49,12 @@ struct RelaySettings: View {
 
             Section {
                 Toggle("在 Mac 上播放手机音频", isOn: $audio)
+                Toggle("开始镜像时关闭手机屏幕", isOn: $screenOff)
                 Toggle("自动将手机复制的文本同步到 Mac", isOn: $clipboard)
             } header: {
                 Text("镜像")
             } footer: {
-                Text("以上两项从下次镜像起生效。自动同步会替换 Mac 剪贴板的内容。")
+                Text("以上三项从下次镜像起生效。息屏不会锁定手机。自动同步会替换 Mac 剪贴板的内容。")
             }
         }
     }

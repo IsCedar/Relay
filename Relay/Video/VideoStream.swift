@@ -21,6 +21,7 @@ enum VideoStream {
 
     struct Options: Sendable {
         var audio = false
+        var screenOff = false
         var clipboard = false
     }
 

@@ -197,7 +197,13 @@ struct MirrorView: View {
         case .frame(let bytes):
             if renderer.status == .failed { throw Bridge.Failure("视频解码失败，请重试。") }
             renderer.enqueue(try screen.decoder.sample(bytes))
-            if !ready { ready = true }
+            if !ready {
+                ready = true
+                if options.screenOff {
+                    channel?.send(Control.displayPower(on: false))
+                    screenOff = true
+                }
+            }
         }
     }
 }
