@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct PhoneLayout {
     static let bezel: CGFloat = 6
@@ -38,6 +39,9 @@ struct PhoneLayout {
 }
 
 final class PhoneWindow: NSWindow, NSWindowDelegate {
+    private let privacy = MirrorPrivacy.shared
+    private var observation: AnyCancellable?
+    private var makeMirror: (() -> MirrorView)?
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
@@ -74,11 +78,43 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         controls.hasShadow = true
         controls.hidesOnDeactivate = false
         delegate = self
-        let view = MirrorView(device: device, serial: serial, options: options, phone: PhoneActions(window: self))
-        let host = NSHostingView(rootView: view)
+        makeMirror = { [weak self] in
+            MirrorView(device: device, serial: serial, options: options, phone: PhoneActions(window: self))
+        }
+        setFrame(initial, display: false)
+        privacy.recheck()
+        if !privacy.paused { showMirror() }
+        observation = privacy.$paused.removeDuplicates().sink { [weak self] paused in
+            if paused { self?.showPrivacyScreen() }
+        }
+    }
+
+    private func showMirror() {
+        guard let makeMirror else { return }
+        let host = NSHostingView(rootView: makeMirror())
         host.sizingOptions = []
         contentView = host
-        setFrame(initial, display: false)
+    }
+
+    private func showPrivacyScreen() {
+        detachControls()
+        controls.contentView = nil
+        let host = NSHostingView(rootView: VStack(spacing: 14) {
+            Image(systemName: "lock.fill").font(.largeTitle)
+            Text("镜像已暂停").font(.headline)
+            Text("请解锁 Mac 后继续").foregroundStyle(.secondary)
+            Button("继续镜像") { [weak self] in
+                guard let self else { return }
+                privacy.recheck()
+                if !privacy.paused { showMirror() }
+            }
+            Button("停止镜像") { [weak self] in self?.close() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .environment(\.colorScheme, .dark))
+        host.sizingOptions = []
+        contentView = host
     }
 
     func updateControls(_ view: AnyView) {
@@ -180,6 +216,8 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        observation = nil
+        makeMirror = nil
         UserDefaults.standard.set(NSStringFromRect(frame), forKey: placementKey)
         detachControls()
         controls.contentView = nil

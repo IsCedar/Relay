@@ -48,16 +48,10 @@ struct MirrorView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
-            NotificationCenter.default.post(name: .manageConnection, object: nil)
-        }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
-            NotificationCenter.default.post(name: .manageConnection, object: nil)
-        }
         .task(id: attempt) {
             ready = false
             errorText = nil
-            guard installed, MirrorShutdown.shared.begin() else { return }
+            guard installed, !MirrorPrivacy.shared.paused, MirrorShutdown.shared.begin() else { return }
             defer { MirrorShutdown.shared.end() }
             reconnecting = false
             do {
@@ -181,6 +175,7 @@ struct MirrorView: View {
     }
 
     @MainActor private func render(_ packet: VideoStream.Packet) throws {
+        guard !Task.isCancelled, !MirrorPrivacy.shared.paused else { throw CancellationError() }
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
         case .reconnecting:
@@ -189,7 +184,6 @@ struct MirrorView: View {
         case .audioAvailable(let available):
             audioAvailable = available
         case .clipboard(let text):
-            guard !Task.isCancelled else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case .control(let connection):

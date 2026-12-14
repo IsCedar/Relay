@@ -47,6 +47,7 @@ enum VideoStream {
                 guard let target else { throw Bridge.Failure("未找到手机，请检查 USB 或无线调试。") }
                 try await run(device: target, serial: serial, options: options, receive: receive)
             } catch {
+                if error is CancellationError { throw error }
                 try Task.checkCancellation()
                 if !FileManager.default.fileExists(atPath: server.path) { throw error }
                 if let lastFailure, lastFailure.duration(to: .now) > .seconds(90) { failures = 0 }
