@@ -13,7 +13,6 @@ struct ConnectionView: View {
     @State private var manual = false
     @State private var confirmForget = false
     @AppStorage("mirror.autoConnect") private var autoConnect = true
-    @AppStorage("mirror.screenOff") private var screenOff = false
     @AppStorage("phone") private var serial = ""
     @AppStorage("model") private var model = ""
     @State private var devices: [Device] = []
@@ -43,7 +42,7 @@ struct ConnectionView: View {
         pairing = false
         manual = false
         let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
-                                 options: .init(audio: audio, screenOff: screenOff, clipboard: clipboard)) {
+                                 options: .init(audio: audio, clipboard: clipboard)) {
             mirror = nil
             step = .idle
         }

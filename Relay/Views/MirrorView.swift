@@ -12,8 +12,7 @@ struct MirrorView: View {
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
     @State private var power = PhonePower.unknown
-    @State private var keyguardLocked = false
-    @State private var screenOff = false
+    @State private var panelConfirmed = false
     @State private var audioAvailable: Bool?
     @State private var reconnecting = false
     @State private var ready = false
@@ -50,17 +49,6 @@ struct MirrorView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .task(id: channel.map(ObjectIdentifier.init)) {
-            guard let connection = channel else { return }
-            let bridge = Bridge()
-            while !Task.isCancelled && !MirrorPrivacy.shared.paused {
-                let state = await PhonePower.read(device: connection.device, using: bridge)
-                guard !Task.isCancelled, connection === channel else { return }
-                power = state.power
-                keyguardLocked = state.keyguardLocked
-                try? await Task.sleep(for: state.power == .asleep ? .milliseconds(800) : .seconds(3))
-            }
-        }
         .task(id: attempt) {
             ready = false
             errorText = nil
@@ -73,7 +61,7 @@ struct MirrorView: View {
                     try await render(packet)
                 }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, phone.window != nil else { return }
                 resetDisplay()
                 errorText = error.localizedDescription
             }
@@ -116,23 +104,14 @@ struct MirrorView: View {
                 }
                 .buttonStyle(.plain)
             } else if !ready {
-                ProgressView(reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…")
+                ProgressView(connectionMessage)
             }
         }
-        .overlay(alignment: .top) {
-            if ready && power == .awake && keyguardLocked {
-                Text("若解锁界面黑屏，请在手机上解锁")
-                    .font(.caption)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 10)
-                    .padding(.top, 40)
-                    .allowsHitTesting(false)
-            }
-        }
+    }
+
+    private var connectionMessage: String {
+        if channel != nil && !panelConfirmed { return "正在确认手机已息屏…" }
+        return reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…"
     }
 
     private func pause(_ reason: String) {
@@ -142,8 +121,56 @@ struct MirrorView: View {
         connection?.stop()
     }
 
+    // VideoStream waits for this callback before starting audio, clipboard or video delivery.
+    private func prepare(_ connection: ControlChannel) async throws {
+        channel = connection
+        let bridge = Bridge()
+        while true {
+            let state = await PhonePower.read(device: connection.device, using: bridge)
+            try checkSession(connection)
+            let wasAsleep = power == .asleep
+            power = state.power
+            if power == .unknown {
+                pause("无法确认手机电源状态。")
+                throw CancellationError()
+            }
+            if power == .awake {
+                if state.keyguardLocked {
+                    pause("请在手机上解锁后继续。")
+                    throw CancellationError()
+                }
+                if wasAsleep {
+                    pause("手机已唤醒。")
+                    throw CancellationError()
+                }
+                break
+            }
+            try await Task.sleep(for: .milliseconds(800))
+        }
+
+        connection.send(Control.displayPower(on: false))
+        for _ in 0..<8 {
+            try await Task.sleep(for: .milliseconds(150))
+            try checkSession(connection)
+            let panel = await PhysicalDisplay.read(device: connection.device, using: bridge)
+            try checkSession(connection)
+            if panel == .off {
+                panelConfirmed = true
+                return
+            }
+            if panel != .on { break }
+        }
+        pause("未能确认手机实体屏已关闭。")
+        throw CancellationError()
+    }
+
+    private func checkSession(_ connection: ControlChannel) throws {
+        guard !Task.isCancelled, !MirrorPrivacy.shared.paused, phone.window != nil,
+              channel === connection else { throw CancellationError() }
+    }
+
     private func wakePhone() {
-        guard !MirrorPrivacy.shared.paused else { return }
+        guard !MirrorPrivacy.shared.paused, !panelConfirmed, power == .asleep else { return }
         channel?.send(Control.key(.wakeUp))
     }
 
@@ -156,21 +183,12 @@ struct MirrorView: View {
             }
             .onHover { hovering = $0 }
             Spacer(minLength: 0)
-            Button("唤醒手机", systemImage: "sunrise", action: wakePhone)
-                .disabled(channel == nil)
-                .labelStyle(.iconOnly)
-                .help("唤醒休眠中的手机，不会解锁")
-            Button(screenOff ? "切回手机" : "手机息屏", systemImage: screenOff ? "iphone" : "moon") {
-                if screenOff {
-                    pause("已切回手机。")
-                } else {
-                    channel?.send(Control.displayPower(on: false))
-                    screenOff = true
-                }
+            Button("切回手机", systemImage: "iphone") {
+                pause("已切回手机。")
             }
-            .disabled(!ready || channel == nil)
+            .disabled(!panelConfirmed)
             .labelStyle(.iconOnly)
-            .help(screenOff ? "暂停镜像并切回手机" : "关闭手机屏幕并保留镜像")
+            .help("暂停镜像并切回手机")
             Menu {
                 if options.audio {
                     Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
@@ -203,7 +221,7 @@ struct MirrorView: View {
                 Text(phone.window?.title ?? "Relay")
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
-                    .padding(.horizontal, 96)
+                    .padding(.horizontal, 78)
                 WindowHandle()
             }
         }
@@ -227,29 +245,33 @@ struct MirrorView: View {
 
     private func resetDisplay() {
         power = .unknown
-        keyguardLocked = false
+        panelConfirmed = false
         ready = false
         channel = nil
-        screenOff = false
         audioAvailable = nil
         screen.layer.isHidden = true
         screen.layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
     }
 
-    @MainActor private func render(_ packet: VideoStream.Packet) throws {
+    @MainActor private func render(_ packet: VideoStream.Packet) async throws {
         guard !Task.isCancelled, !MirrorPrivacy.shared.paused, phone.window != nil else { throw CancellationError() }
         let renderer = screen.layer.sampleBufferRenderer
         switch packet {
         case .reconnecting:
+            if panelConfirmed {
+                pause("与手机的连接已中断。")
+                throw CancellationError()
+            }
             resetDisplay()
             reconnecting = true
         case .audioAvailable(let available):
             audioAvailable = available
         case .clipboard(let text):
+            guard panelConfirmed else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         case .control(let connection):
-            channel = connection
+            try await prepare(connection)
         case .size(let width, let height):
             guard width > 0, height > 0 else { throw Bridge.Failure("视频尺寸无效。") }
             size = CGSize(width: width, height: height)
@@ -258,15 +280,12 @@ struct MirrorView: View {
             renderer.flush()
             try screen.decoder.configure(bytes)
         case .frame(let bytes):
+            guard panelConfirmed else { throw CancellationError() }
             if renderer.status == .failed { throw Bridge.Failure("视频解码失败，请重试。") }
             renderer.enqueue(try screen.decoder.sample(bytes))
             if !ready {
                 screen.layer.isHidden = false
                 ready = true
-                if options.screenOff {
-                    channel?.send(Control.displayPower(on: false))
-                    screenOff = true
-                }
             }
         }
     }
