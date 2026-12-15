@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// Phone navigation offered in the title bar while mirroring.
-enum PhoneCommand: CaseIterable {
-    case recent, home, back, bestSize
+/// Phone commands offered in the title bar while mirroring.
+enum PhoneCommand {
+    case recent, home, bestSize, back
 
     var label: String {
         switch self {
         case .recent: "最近任务"
         case .home: "主屏幕"
-        case .back: "返回"
         case .bestSize: "最佳大小"
+        case .back: "返回"
         }
     }
 
@@ -17,8 +17,8 @@ enum PhoneCommand: CaseIterable {
         switch self {
         case .recent: "square.on.square"
         case .home: "circle"
-        case .back: "chevron.backward"
         case .bestSize: "arrow.up.left.and.down.right.magnifyingglass"
+        case .back: "chevron.backward"
         }
     }
 }
@@ -26,33 +26,17 @@ enum PhoneCommand: CaseIterable {
 /// The window buttons and phone commands at the top of the phone window frame.
 struct TitleBar: View {
     let window: PhoneWindow?
-    var title: String?
     var perform: ((PhoneCommand) -> Void)?
     @State private var hovering = false
 
     var body: some View {
-        // Widest layout that fits: title and buttons, buttons only, then a single menu.
-        ViewThatFits(in: .horizontal) {
-            if let title, perform != nil {
-                HStack(spacing: 8) {
-                    lights.frame(width: 112, alignment: .leading)
-                    Spacer(minLength: 0)
-                    Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
-                    Spacer(minLength: 0)
-                    buttons.frame(width: 112, alignment: .trailing)
-                }
-            }
+        HStack(spacing: 4) {
+            lights
+            Spacer(minLength: 8)
             if perform != nil {
-                HStack(spacing: 8) {
-                    lights
-                    Spacer(minLength: 0)
-                    buttons
-                }
-            }
-            HStack(spacing: 8) {
-                lights
-                Spacer(minLength: 0)
-                if perform != nil { menu }
+                button(.recent)
+                button(.home)
+                menu
             }
         }
         .buttonStyle(.plain)
@@ -68,24 +52,20 @@ struct TitleBar: View {
         .onHover { hovering = $0 }
     }
 
-    private var buttons: some View {
-        HStack(spacing: 4) {
-            ForEach(PhoneCommand.allCases, id: \.self) { command in
-                Button { perform?(command) } label: {
-                    Image(systemName: command.symbol)
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 25, height: 25)
-                        .contentShape(Rectangle())
-                }
-                .help(command.label)
-                .accessibilityLabel(command.label)
-            }
+    private func button(_ command: PhoneCommand) -> some View {
+        Button { perform?(command) } label: {
+            Image(systemName: command.symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 25, height: 25)
+                .contentShape(Rectangle())
         }
+        .help(command.label)
+        .accessibilityLabel(command.label)
     }
 
     private var menu: some View {
         Menu {
-            ForEach(PhoneCommand.allCases, id: \.self) { command in
+            ForEach([PhoneCommand.bestSize, .back], id: \.self) { command in
                 Button(command.label, systemImage: command.symbol) { perform?(command) }
             }
         } label: {

@@ -197,7 +197,7 @@ struct MirrorView: View {
     }
 
     private var controls: TitleBar {
-        TitleBar(window: phone.window, title: phone.window?.title) { command in
+        TitleBar(window: phone.window) { command in
             switch command {
             case .recent: channel?.send(Control.key(.recent))
             case .home: channel?.send(Control.key(.home))

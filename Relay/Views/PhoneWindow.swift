@@ -6,8 +6,8 @@ struct PhoneLayout {
     /// Frame around the screen: the title bar on top and a thin border on the other sides.
     static let side: CGFloat = 10
     static let top: CGFloat = 38
-    /// Narrowest frame that still fits the window buttons and the phone menu, at any rotation.
-    static let minimumWidth: CGFloat = 120
+    /// Narrowest frame that still fits the window buttons and the title bar's phone buttons, at any rotation.
+    static let minimumWidth: CGFloat = 180
     /// Phone window height until the user resizes one.
     static func defaultHeight(in area: CGRect) -> CGFloat { min(780, area.height - 60).rounded() }
     let video: CGSize
@@ -74,24 +74,29 @@ struct PhoneFrame<Content: View>: View {
             let radius = PhoneLayout.radius(for: screen)
             let outer = RoundedRectangle(cornerRadius: radius + PhoneLayout.side, style: .continuous)
             ZStack(alignment: .top) {
-                ZStack(alignment: .top) {
+                ZStack {
                     outer.fill(.regularMaterial)
                     outer.strokeBorder(.white.opacity(0.16), lineWidth: 1)
-                    WindowHandle()
-                    bar.frame(height: PhoneLayout.top)
                 }
                 .opacity(hovering ? 1 : 0)
-                .allowsHitTesting(hovering)
+                .allowsHitTesting(false)
                 content
                     .frame(width: screen.width, height: screen.height)
                     .background(.black)
                     .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .padding(.top, PhoneLayout.top)
+                ZStack {
+                    // A fully transparent strip would pass the pointer to the window below and never see hover.
+                    Color.black.opacity(0.01)
+                    WindowHandle()
+                    bar.opacity(hovering ? 1 : 0).allowsHitTesting(hovering)
+                }
+                .frame(height: PhoneLayout.top)
+                .onHover { over in
+                    withAnimation(.easeInOut(duration: 0.35).delay(over ? 0 : 0.3)) { hovering = over }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { bar.window?.invalidateShadow() }
+                }
             }
-        }
-        .onHover { over in
-            withAnimation(.easeOut(duration: 0.15)) { hovering = over }
-            DispatchQueue.main.async { bar.window?.invalidateShadow() }
         }
         .environment(\.colorScheme, .dark)
     }
