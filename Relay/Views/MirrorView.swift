@@ -149,7 +149,7 @@ struct MirrorView: View {
                 .allowsHitTesting(false)
             }
             if let transfer {
-                TransferBanner(transfer: transfer) { open(transfer) } cancel: { transferWork?.cancel() }
+                TransferBanner(transfer: transfer) { openInbox() } cancel: { transferWork?.cancel() }
                     .padding(10)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -167,7 +167,7 @@ struct MirrorView: View {
             let first = files[0]
             transfer = Transfer(name: first.lastPathComponent,
                                 folder: (try? first.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
-                                remote: Self.inbox, count: 0)
+                                count: 0)
             transferQueue = []
             startTransfer()
         }
@@ -185,7 +185,6 @@ struct MirrorView: View {
         guard let id = transfer?.id else { return }
         let inbox = Self.inbox
         let work = Task {
-            var last: FilePush.Item?
             while !transferQueue.isEmpty {
                 let source = transferQueue.removeFirst()
                 // Naming each item just before its push also avoids the items queued ahead of it.
@@ -211,19 +210,15 @@ struct MirrorView: View {
                 transfer?.current = nil
                 transfer?.done += 1
                 transfer?.finishedBytes += bytes
-                last = item
             }
             // Set before any suspension so a drop arriving now starts a new transfer instead of joining
             // a queue nobody drains.
             guard transfer?.id == id, let state = transfer else { return }
             transfer?.progress = 1
             transfer?.phase = .sent
-            if state.count > 1 || last == nil {
+            if state.count > 1 {
                 transfer?.name = "\(state.count) 项"
                 transfer?.folder = true
-                transfer?.remote = inbox
-            } else if let last {
-                transfer?.remote = last.remote
             }
         }
         transferWork = work
@@ -254,9 +249,9 @@ struct MirrorView: View {
         }
     }
 
-    private func open(_ item: Transfer) {
+    private func openInbox() {
         transfer = nil
-        Task { try? await FilePush.open(item.remote, folder: item.folder, device: device) }
+        Task { try? await FilePush.openFolder(Self.inbox, device: device) }
     }
 
     private var panelConfirmed: Bool { lastConfirmation != nil }

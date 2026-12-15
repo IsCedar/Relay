@@ -6,8 +6,6 @@ struct Transfer: Equatable {
     let id = UUID()
     var name: String
     var folder: Bool
-    /// What 打开 opens on the phone: the single pushed item, or the inbox for several.
-    var remote: String
     var progress = 0.0
     var count = 1
     /// Size of every queued item, and of those already pushed, for the overall progress.

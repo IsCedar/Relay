@@ -127,31 +127,15 @@ enum FilePush {
         }
     }
 
-    /// Opens a pushed file with its viewer, or a folder in the system file browser. Android shows its
-    /// app chooser when no default handler is set.
-    static func open(_ remote: String, folder: Bool, device: String) async throws {
-        let bridge = Bridge()
-        // MediaStore records shared storage under /storage/emulated/0 rather than the /sdcard link.
-        let indexed = remote.replacingOccurrences(of: "/sdcard/", with: "/storage/emulated/0/")
-        if !folder {
-            let query = "content query --uri content://media/external/file --projection _id:mime_type --where "
-                + quoted("_data='" + indexed.replacingOccurrences(of: "'", with: "''") + "'")
-            let row = try await bridge.run(["-s", device, "shell", query])
-            if let match = row.firstMatch(of: /_id=(\d+), mime_type=(\S+)/) {
-                var arguments = ["-s", device, "shell", "am", "start", "-a", "android.intent.action.VIEW",
-                                 "-d", "content://media/external/file/\(match.1)", "--grant-read-uri-permission"]
-                if match.2 != "NULL" { arguments += ["-t", String(match.2)] }
-                _ = try await bridge.run(arguments)
-                return
-            }
-        }
-        // Unindexed files fall back to their folder.
-        let path = folder ? remote : (remote as NSString).deletingLastPathComponent
+    /// Opens `path` in the system file browser, the only one that honours a starting folder; others,
+    /// such as MIUI's, open at the storage root. Its package name differs between Google and AOSP builds.
+    static func openFolder(_ path: String, device: String) async throws {
         let document = "primary:" + path.replacingOccurrences(of: "/sdcard/", with: "")
         guard let id = document.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
-        _ = try await bridge.run(["-s", device, "shell", "am", "start", "-a", "android.intent.action.VIEW",
-                                  "-d", quoted("content://com.android.externalstorage.documents/document/" + id),
-                                  "-t", "vnd.android.document/directory"])
+        let browser = "$(pm list packages documentsui | head -1 | sed 's/^package:/-p /')"
+        _ = try await Bridge().run(["-s", device, "shell", "am start \(browser) -a android.intent.action.VIEW -d "
+                                    + quoted("content://com.android.externalstorage.documents/document/" + id)
+                                    + " -t vnd.android.document/directory"])
     }
 
     /// adb joins shell arguments with spaces for the phone's shell to parse again.
