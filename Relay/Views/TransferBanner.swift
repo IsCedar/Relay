@@ -16,10 +16,19 @@ struct Transfer: Equatable {
     var current: FilePush.Item?
     /// Promised files still being exported by the app they were dragged from.
     var exporting = 0
+    /// Whether the current or last item came from the phone.
+    var incoming = false
+    /// Files received on the Mac in this transfer.
+    var received: [URL] = []
     var exportError: String?
     var phase = Phase.sending
 
     var preparing: Bool { phase == .sending && current == nil && exporting > 0 }
+
+    /// A transfer that only received files offers them in Finder rather than the phone's folder.
+    var revealsOnMac: Bool { !received.isEmpty && received.count == done }
+
+    var destination: String { incoming ? "存放到 下载/Relay" : "存放到 Download/Relay" }
 }
 
 struct TransferBanner: View {
@@ -50,8 +59,8 @@ struct TransferBanner: View {
         case .failed(let message): message
         case .cancelled: transfer.count > 1 ? "已取消，已传 \(transfer.done)/\(transfer.count) 项" : "已取消"
         case .sending where transfer.preparing: "iCloud 上的照片和视频需要先下载"
-        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，存放到 Download/Relay"
-        default: "存放到 Download/Relay"
+        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，\(transfer.destination)"
+        default: transfer.destination
         }
     }
 
@@ -88,7 +97,7 @@ struct TransferBanner: View {
                 .foregroundStyle(.green)
                 .transition(.scale.combined(with: .opacity))
         case .openable:
-            Button("打开", action: open)
+            Button(transfer.revealsOnMac ? "在 Finder 中显示" : "打开", action: open)
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
