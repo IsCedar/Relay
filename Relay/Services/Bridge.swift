@@ -18,7 +18,8 @@ actor Bridge {
         return task
     }
 
-    func run(_ arguments: [String], input: String? = nil) throws -> String {
+    /// A nil `timeout` lets long transfers such as `push` run to completion.
+    func run(_ arguments: [String], input: String? = nil, timeout seconds: Double? = 12) throws -> String {
         let task = try Self.process(arguments)
         let output = Pipe()
         task.standardOutput = output
@@ -29,7 +30,7 @@ actor Bridge {
         let timeout = DispatchWorkItem {
             if task.isRunning { task.terminate() }
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 12, execute: timeout)
+        if let seconds { DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: timeout) }
         defer { timeout.cancel() }
         if let input {
             try pipe.fileHandleForWriting.write(contentsOf: Data((input + "\n").utf8))

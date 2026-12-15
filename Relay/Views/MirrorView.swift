@@ -17,9 +17,18 @@ struct MirrorView: View {
     @State private var errorText: String?
     @State private var attempt = 0
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
+    @State private var dropTargeted = false
+    @State private var transferring = false
+    @State private var transferNote: (text: String, icon: String)?
+
+    private static let inbox = "/sdcard/Download/Relay"
 
     var body: some View {
-        PhoneFrame(bar: controls) { display }
+        PhoneFrame(bar: controls) {
+            display
+                .overlay { transferOverlay }
+                .dropDestination(for: URL.self) { urls, _ in send(urls) } isTargeted: { dropTargeted = $0 }
+        }
         .environment(\.colorScheme, .dark)
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
@@ -123,6 +132,55 @@ struct MirrorView: View {
                 ProgressView(connectionMessage)
             }
         }
+    }
+
+    @ViewBuilder private var transferOverlay: some View {
+        if dropTargeted {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(.white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    Label("松开以传到手机 Download/Relay", systemImage: "square.and.arrow.down")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                }
+                .padding(8)
+                .allowsHitTesting(false)
+        } else if let transferNote {
+            VStack {
+                Spacer()
+                Label(transferNote.text, systemImage: transferNote.icon)
+                    .font(.callout)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 24)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    // `adb push` overwrites a file of the same name already in the inbox.
+    private func send(_ urls: [URL]) -> Bool {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty, !transferring else { return false }
+        transferring = true
+        let name = files.count == 1 ? files[0].lastPathComponent : "\(files.count) 项"
+        transferNote = ("正在传输 \(name)…", "arrow.up.circle")
+        Task {
+            let bridge = Bridge()
+            do {
+                _ = try await bridge.run(["-s", device, "shell", "mkdir", "-p", Self.inbox])
+                _ = try await bridge.run(["-s", device, "push"] + files.map(\.path) + [Self.inbox + "/"], timeout: nil)
+                transferNote = ("已传到 Download/Relay", "checkmark.circle")
+            } catch {
+                transferNote = (error.localizedDescription, "exclamationmark.triangle")
+            }
+            transferring = false
+            try? await Task.sleep(for: .seconds(3))
+            if !transferring { transferNote = nil }
+        }
+        return true
     }
 
     private var panelConfirmed: Bool { lastConfirmation != nil }
