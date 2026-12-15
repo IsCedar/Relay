@@ -6,6 +6,8 @@ struct PhoneLayout {
     /// Frame around the screen: the title bar on top and a thin border on the other sides.
     static let side: CGFloat = 10
     static let top: CGFloat = 38
+    /// Narrowest frame that still fits the window buttons and the phone menu, at any rotation.
+    static let minimumWidth: CGFloat = 120
     /// Phone window height until the user resizes one.
     static func defaultHeight(in area: CGRect) -> CGFloat { min(780, area.height - 60).rounded() }
     let video: CGSize
@@ -28,7 +30,8 @@ struct PhoneLayout {
         let widthDriven = abs(proposed.width - current.width) >= abs(proposed.height - current.height)
         let scale = widthDriven ? (proposed.width - 2 * Self.side) / video.width
             : (proposed.height - Self.top - Self.side) / video.height
-        let minimum = 1 / min(video.width, video.height)
+        // The short edge sets the limit, so one minimum scale holds in portrait and landscape alike.
+        let minimum = (Self.minimumWidth - 2 * Self.side) / min(video.width, video.height)
         return size(in: available, longEdge: max(minimum, scale) * max(video.width, video.height))
     }
 
