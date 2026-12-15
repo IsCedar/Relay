@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 @MainActor final class ReopenRequest {
@@ -6,10 +7,10 @@ import SwiftUI
 }
 
 struct ConnectionView: View {
-    private enum Step { case launch, welcome, usb, wireless, manage, mirroring, idle }
+    let host: PhoneWindow
+    private enum Step { case launch, welcome, debugging, usb, handoff, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
-    @State private var anchor = NSView()
     @State private var manual = false
     @State private var confirmForget = false
     @AppStorage("mirror.autoConnect") private var autoConnect = true
@@ -22,12 +23,15 @@ struct ConnectionView: View {
     @State private var pairing = false
     @State private var message = ""
     @State private var busy = false
+    @State private var connecting = false
+    @State private var verifying = false
+    @AppStorage(PhoneWindow.handoffPendingKey) private var handoffPending = false
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
     @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
-    @State private var mirror: PhoneWindow?
+    @State private var session = false
 
     private var wired: Bool {
         devices.contains { $0.usb && $0.id == serial && $0.state == "device" }
@@ -36,37 +40,65 @@ struct ConnectionView: View {
     private var name: String { Device.displayName(model) }
 
     private func startMirror() {
-        guard mirror == nil, !serial.isEmpty, let host = anchor.window else { return }
+        if session {
+            reveal()
+            return
+        }
+        guard !serial.isEmpty, !verifying else { return }
         let device = wired ? serial : (wireless ?? serial)
+        guard handoffPending else { open(device); return }
+        verifying = true
+        Task {
+            defer { verifying = false }
+            let state = await PhonePower.read(device: device, using: bridge)
+            // A locked phone has to be unlocked on the phone itself, which already proves its owner has it.
+            if state.power != .asleep && !state.keyguardLocked {
+                let approved = try? await LAContext().evaluatePolicy(
+                    .deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机")
+                guard approved == true else {
+                    if step == .launch { step = .manage }
+                    return
+                }
+            }
+            handoffPending = false
+            if !session { open(device) }
+        }
+    }
+
+    private func open(_ device: String) {
         clearFields()
         pairing = false
         manual = false
-        let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
-                                 options: .init(audio: audio, clipboard: clipboard)) {
-            mirror = nil
+        session = true
+        step = .mirroring
+        host.start(device: device, serial: serial, model: model,
+                   options: .init(audio: audio, clipboard: clipboard)) {
+            session = false
             step = .idle
         }
-        mirror = window
-        step = .mirroring
-        host.orderOut(nil)
-        window.present()
     }
 
-    private func bringForward(_ window: NSWindow) {
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+    private func reveal() {
+        step = .mirroring
+        host.showSession()
+        bringForward()
+    }
+
+    private func bringForward() {
+        if host.isMiniaturized { host.deminiaturize(nil) }
+        host.makeKeyAndOrderFront(nil)
     }
 
     private func reopen(_ request: ReopenRequest) {
-        guard let host = anchor.window, !request.handled else { return }
+        guard !request.handled else { return }
         request.handled = true
-        if let mirror {
-            bringForward(mirror)
+        if session {
+            reveal()
         } else if step == .idle && autoConnect && !serial.isEmpty {
             startMirror()
         } else {
             if step == .idle { step = serial.isEmpty ? .welcome : .manage }
-            bringForward(host)
+            bringForward()
         }
     }
 
@@ -78,9 +110,13 @@ struct ConnectionView: View {
             case .launch, .mirroring:
                 ProgressView("正在连接 \(name)…")
             case .welcome:
-                WelcomeView { step = .usb }
+                GuideView(page: .welcome) { next(.debugging) }
+            case .debugging:
+                GuideView(page: .debugging) { next(.usb) }
             case .usb:
-                usbSetup
+                GuideView(page: .cable) { usbSetup }
+            case .handoff:
+                GuideView(page: .handoff) { next(.wireless) }
             case .wireless, .manage:
                 connection
             }
@@ -89,19 +125,13 @@ struct ConnectionView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(32).frame(width: 440).frame(minHeight: 340)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(WindowAnchor(view: anchor))
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.easeInOut(duration: 0.2), value: step)
         .task(id: step) {
             if step == .launch {
                 if serial.isEmpty { step = .welcome; return }
                 guard autoConnect else { step = .manage; return }
-                while anchor.window == nil {
-                    if Task.isCancelled { return }
-                    try? await Task.sleep(for: .milliseconds(25))
-                }
-                guard !Task.isCancelled else { return }
                 startMirror()
                 return
             }
@@ -115,13 +145,20 @@ struct ConnectionView: View {
             if let request = note.object as? ReopenRequest { reopen(request) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
-            mirror?.close()
+            if session && host.handedToPhone {
+                // Ending the session would let a fresh one start without the Mac owner's authentication.
+                host.showSetup()
+            } else {
+                host.endSession()
+            }
             step = serial.isEmpty ? .usb : .manage
-            if let host = anchor.window { bringForward(host) }
+            bringForward()
         }
         .alert("忘记 \(name)？", isPresented: $confirmForget) {
             Button("取消", role: .cancel) {}
             Button("忘记", role: .destructive) {
+                host.endSession()
+                handoffPending = false
                 serial = ""
                 model = ""
                 wireless = nil
@@ -135,12 +172,14 @@ struct ConnectionView: View {
         }
     }
 
+    private func next(_ target: Step) -> some View {
+        Button("继续") { step = target }
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+    }
+
     @ViewBuilder private var usbSetup: some View {
-        Image(systemName: "cable.connector").font(.system(size: 46)).foregroundStyle(.tint)
-        Text("连接并信任此 Mac").font(.title.bold())
-        Text("在手机的开发者选项中开启 USB 调试，用数据线连接 Mac。解锁手机并在手机上确认调试授权。")
-        Text("小米手机如无法点击，请同时开启「USB 调试（安全设置）」。")
-            .font(.callout).foregroundStyle(.secondary)
         if devices.contains(where: { $0.usb && $0.state == "device" }) {
             ForEach(devices.filter { $0.usb && $0.state == "device" }, id: \.id) { phone in
                 Button("使用 " + Device.displayName(phone.model)) {
@@ -148,47 +187,96 @@ struct ConnectionView: View {
                     serial = phone.id
                     retryAfter = .distantPast
                     message = ""
-                    step = .wireless
-                }.buttonStyle(.borderedProminent)
+                    step = .handoff
+                }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
             }
         } else if message.isEmpty {
             ProgressView(devices.contains(where: { $0.state == "unauthorized" }) ? "等待手机授权…" : "等待 USB 连接…")
         }
     }
 
-    @ViewBuilder private var connection: some View {
-        Image(systemName: "iphone.gen3.radiowaves.left.and.right")
-            .font(.system(size: 42)).foregroundStyle(.tint)
-        Text(step == .wireless ? "设置无线连接" : name).font(.title.bold())
-        HStack(spacing: 24) {
-            status("USB", connected: wired)
-            status("无线调试", connected: wireless != nil)
+    private var connection: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 0)
+            MiniPhone(width: 60) { HomeScreen() }
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(step == .wireless ? "设置无线连接" : name).font(.title2.bold())
+                Text(wireless == nil
+                     ? "将手机与 Mac 连接到同一网络，并在开发者选项中开启无线调试，之后无需数据线即可镜像。"
+                     : "无线连接已就绪，可以拔掉数据线。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            card {
+                status("cable.connector", "USB", connected: wired)
+                Divider().padding(.leading, 44)
+                status("wifi", "无线调试", connected: wireless != nil)
+            }
+            if wireless == nil { wirelessHelp }
+            Spacer(minLength: 0)
+            if wired || wireless != nil || session {
+                Button(action: startMirror) {
+                    Text(session ? "返回" : step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+            Button("忘记此设备") { confirmForget = true }
+                .buttonStyle(.plain)
+                .font(.callout)
+                .foregroundStyle(.red.opacity(0.85))
+                .padding(.bottom, 8)
         }
-        if wireless == nil {
-            Text("将手机与 Mac 连接到同一网络，在手机开发者选项中开启无线调试。若 Mac 请求本地网络权限，请允许访问。")
-                .foregroundStyle(.secondary)
-            DisclosureGroup("连接帮助", isExpanded: $manual) {
+    }
+
+    @ViewBuilder private var wirelessHelp: some View {
+        if manual {
+            card {
                 VStack(spacing: 10) {
                     Picker("连接方式", selection: $pairing) {
                         Text("手动连接").tag(false)
                         Text("使用配对码").tag(true)
-                    }.pickerStyle(.segmented).labelsHidden()
-                        .onChange(of: pairing) { _, _ in clearFields() }
-                    TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试主页的 IP 地址和端口", text: $address)
-                    if pairing { SecureField("六位配对码", text: $code) }
-                    Button(pairing ? "配对" : "连接") { Task { await connect() } }
-                        .disabled(busy || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
-                }.padding(.top, 8)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    .onChange(of: pairing) { _, _ in clearFields() }
+                    field(TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试页面的 IP 地址和端口", text: $address))
+                    if pairing { field(SecureField("六位配对码", text: $code)) }
+                    HStack {
+                        Button("取消") { manual = false; clearFields() }
+                        Spacer()
+                        if connecting { ProgressView().controlSize(.small) }
+                        Button(pairing ? "配对" : "连接") { Task { await connect() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(connecting || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
+                    }
+                }
+                .padding(12)
             }
-        } else if step == .wireless {
-            Text("已验证 \(name) 的无线连接，可以拔掉数据线。")
+            Text("若 Mac 请求本地网络权限，请允许访问。").font(.footnote).foregroundStyle(.tertiary)
+        } else {
+            Button("没有自动连上？手动输入地址") { manual = true }
+                .buttonStyle(.link)
+                .font(.callout)
         }
-        if wired || wireless != nil {
-            Button(step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像", action: startMirror)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-        }
-        Button("忘记此设备") { confirmForget = true }.disabled(busy).buttonStyle(.link)
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func field(_ input: some View) -> some View {
+        input
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
     }
 
     private func clearFields() {
@@ -197,9 +285,16 @@ struct ConnectionView: View {
         message = ""
     }
 
-    private func status(_ name: String, connected: Bool) -> some View {
-        Label(name + (connected ? " 已连接" : " 未连接"), systemImage: "circle.fill")
-            .foregroundStyle(connected ? Color.green : Color.secondary)
+    private func status(_ icon: String, _ name: String, connected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+            Text(name)
+            Spacer()
+            Text(connected ? "已连接" : "未连接")
+                .foregroundStyle(connected ? Color.green : Color.secondary)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
     }
 
     private func refresh() async {
@@ -211,7 +306,11 @@ struct ConnectionView: View {
             try Task.checkCancellation()
             devices = Device.parse(listing)
             guard !serial.isEmpty else { message = ""; return }
-            wireless = await bridge.wirelessID(serial: serial, devices: devices)
+            let current = serial
+            let id = await bridge.wirelessID(serial: current, devices: devices)
+            // The device may have been forgotten while the lookup ran.
+            guard serial == current else { return }
+            wireless = id
             if wireless != nil { clearFields(); pairing = false; manual = false; return }
             guard !manual, !Task.isCancelled, Date() >= retryAfter else { return }
             retryAfter = Date().addingTimeInterval(15)
@@ -241,7 +340,11 @@ struct ConnectionView: View {
     }
 
     private func connect() async {
-        guard !busy else { return }
+        guard !connecting else { return }
+        connecting = true
+        defer { connecting = false }
+        // The 3-second refresh shares the adb bridge; wait for it instead of dropping the click.
+        while busy { try? await Task.sleep(for: .milliseconds(100)) }
         busy = true
         defer { busy = false }
         do {
@@ -267,10 +370,4 @@ private extension String {
     var wholeMatchOfDigits: Bool {
         utf8.count == 6 && utf8.allSatisfy { (48...57).contains($0) }
     }
-}
-
-private struct WindowAnchor: NSViewRepresentable {
-    let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ view: NSView, context: Context) {}
 }

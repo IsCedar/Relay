@@ -6,8 +6,6 @@ struct MirrorView: View {
     let serial: String
     let options: VideoStream.Options
     let phone: PhoneActions
-    @State private var hovering = false
-    @State private var pointerAtTop = false
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
@@ -21,33 +19,7 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
 
     var body: some View {
-        GeometryReader { proxy in
-            let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
-            let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            display
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
-                .padding(PhoneLayout.bezel)
-                .background(.black, in: outer)
-                .overlay {
-                    outer.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                        .allowsHitTesting(false)
-                }
-        }
-        .background(ControlHost(phone: phone, content: AnyView(controls)))
-        .onContinuousHover { phase in
-            let atTop: Bool
-            switch phase {
-            case .active(let location): atTop = location.y < 24
-            case .ended: atTop = false
-            }
-            if atTop != pointerAtTop {
-                pointerAtTop = atTop
-                phone.window?.hover(atTop)
-            }
-        }
+        PhoneFrame(bar: controls) { display }
         .environment(\.colorScheme, .dark)
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
@@ -224,73 +196,19 @@ struct MirrorView: View {
         channel?.send(Control.key(.wakeUp))
     }
 
-    private var controls: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                trafficLight(.red, "xmark", "停止镜像") { phone.window?.close() }
-                trafficLight(.yellow, "minus", "最小化") { phone.window?.miniaturize(nil) }
-                trafficLight(.green, "plus", "适应桌面") { phone.window?.zoom(nil) }
-            }
-            .onHover { hovering = $0 }
-            Spacer(minLength: 0)
-            Button("切回手机", systemImage: "iphone") {
-                pause("已切回手机。")
-            }
-            .disabled(!panelConfirmed)
-            .labelStyle(.iconOnly)
-            .help("暂停镜像并切回手机，也可在手机上连按两下音量键")
-            Menu {
-                if options.audio {
-                    Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
+    private var controls: TitleBar {
+        TitleBar(window: phone.window) { command in
+            switch command {
+            case .recent: channel?.send(Control.key(.recent))
+            case .home: channel?.send(Control.key(.home))
+            case .back: channel?.send(Control.key(.back))
+            case .bestSize:
+                Task {
+                    guard let inches = await PhoneSize.read(device: device, using: Bridge()) else { return }
+                    phone.window?.fitPhysical(inches: inches)
                 }
-                Button("复制所选文本到 Mac    ⌘C") { channel?.send(Control.copySelection) }
-                Divider()
-                Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
-                Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
-                Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
-                Divider()
-                SettingsLink { Text("设置…") }
-                Text("中文输入和 ⌘V 会替换手机剪贴板")
-            } label: {
-                Label("手机操作", systemImage: "ellipsis.circle")
-            }
-            .disabled(!ready || channel == nil)
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .labelStyle(.iconOnly)
-            .fixedSize()
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 13)
-        .frame(height: 34)
-        .onHover { phone.window?.hover($0) }
-        .background {
-            ZStack {
-                Capsule().fill(Color(white: 0.13))
-                Capsule().strokeBorder(.white.opacity(0.18))
-                Text(phone.window?.title ?? "Relay")
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 78)
-                WindowHandle()
             }
         }
-        .environment(\.colorScheme, .dark)
-    }
-
-    private func trafficLight(_ color: Color, _ symbol: String, _ label: String,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Circle().fill(color)
-                .frame(width: 12, height: 12)
-                .overlay {
-                    if hovering {
-                        Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.black.opacity(0.7))
-                    }
-                }
-        }
-        .help(label)
-        .accessibilityLabel(label)
     }
 
     private func resetDisplay() {
@@ -355,6 +273,9 @@ private struct Display: NSViewRepresentable {
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
         screen.layer.videoGravity = .resizeAspect
+        // A hosted layer keeps Core Animation's implicit actions, so every resize step would animate
+        // the video's frame behind the window's and flicker.
+        screen.layer.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull()]
         view.layer = screen.layer
         view.wantsLayer = true
         return view
@@ -365,15 +286,5 @@ private struct Display: NSViewRepresentable {
         view.video = video
         view.reverseHorizontal = preferences.reverseHorizontal
         view.contentFollowsFingers = preferences.contentFollowsFingers
-    }
-}
-
-private struct ControlHost: NSViewRepresentable {
-    let phone: PhoneActions
-    let content: AnyView
-
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        phone.window?.updateControls(content)
     }
 }
