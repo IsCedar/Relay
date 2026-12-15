@@ -28,39 +28,23 @@ enum FilePush {
         }
     }
 
-    /// Overall progress of pushing several items, from the per-item progress lines adb prints.
-    struct Progress: Sendable {
-        private let items: [(remote: String, bytes: Int64, folder: Bool)]
-        private let total: Int64
+    /// How far adb is through `item`, from one of its progress lines. For a file adb prints
+    /// `[ 64%] <remote file>`; for a folder the leading figure covers the whole folder:
+    /// `[ 38%] <remote folder>/<file>: 64%`.
+    static func fraction(_ line: String, of item: Item) -> Double? {
+        guard let match = line.firstMatch(of: /^\[\s*(\d+)%\] (.+)$/), let percent = Double(match.1) else { return nil }
+        let path = String(match.2)
+        guard item.folder ? path.hasPrefix(item.remote + "/") : path == item.remote else { return nil }
+        return percent / 100
+    }
 
-        init(_ items: [Item]) {
-            self.items = items.map { ($0.remote, Self.bytes($0.source, folder: $0.folder), $0.folder) }
-            total = self.items.reduce(0) { $0 + $1.bytes }
+    static func size(of url: URL) -> Int64 {
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
+        var sum = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        while let file = files?.nextObject() as? URL {
+            sum += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
         }
-
-        /// For a file adb prints `[ 64%] <remote file>`; for a folder the leading figure covers the
-        /// whole folder: `[ 38%] <remote folder>/<file>: 64%`. Returns the overall fraction and the
-        /// index of the item the line is about.
-        func fraction(_ line: String) -> (Double, item: Int)? {
-            guard total > 0, let match = line.firstMatch(of: /^\[\s*(\d+)%\] (.+)$/),
-                  let percent = Double(match.1) else { return nil }
-            let path = String(match.2)
-            guard let index = items.firstIndex(where: {
-                $0.folder ? path.hasPrefix($0.remote + "/") : path == $0.remote
-            }) else { return nil }
-            let done = items[..<index].reduce(0) { $0 + $1.bytes }
-            return (min(1, (Double(done) + Double(items[index].bytes) * percent / 100) / Double(total)), index)
-        }
-
-        private static func bytes(_ url: URL, folder: Bool) -> Int64 {
-            guard folder else { return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
-            let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
-            var sum: Int64 = 0
-            while let file = files?.nextObject() as? URL {
-                sum += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-            }
-            return sum
-        }
+        return sum
     }
 
     /// Pushes each item to its remote path in turn and yields adb's output line by line. One push per

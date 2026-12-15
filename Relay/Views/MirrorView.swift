@@ -20,6 +20,7 @@ struct MirrorView: View {
     @State private var dropTargeted = false
     @State private var transfer: Transfer?
     @State private var transferWork: Task<Void, Error>?
+    @State private var transferQueue: [URL] = []
 
     private static let inbox = "/sdcard/Download/Relay"
 
@@ -158,51 +159,84 @@ struct MirrorView: View {
         .animation(.easeInOut(duration: 0.3), value: transfer?.id)
     }
 
+    /// Drops while a transfer runs join its queue; items are pushed one at a time in drop order.
     private func send(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL)
-        guard !files.isEmpty, transfer?.phase != .sending else { return false }
-        let single = files.count == 1 ? files[0] : nil
-        let folder = single.map { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true } ?? true
-        let current = Transfer(name: single?.lastPathComponent ?? "\(files.count) 项",
-                               folder: folder, remote: Self.inbox)
-        transfer = current
+        guard !files.isEmpty else { return false }
+        if transfer?.phase != .sending {
+            let first = files[0]
+            transfer = Transfer(name: first.lastPathComponent,
+                                folder: (try? first.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
+                                remote: Self.inbox, count: 0)
+            transferQueue = []
+            startTransfer()
+        }
+        guard let id = transfer?.id else { return false }
+        transferQueue += files
+        transfer?.count += files.count
+        Task {
+            let bytes = await Task.detached { files.reduce(0) { $0 + FilePush.size(of: $1) } }.value
+            if transfer?.id == id { transfer?.bytes += bytes }
+        }
+        return true
+    }
+
+    private func startTransfer() {
+        guard let id = transfer?.id else { return }
+        let inbox = Self.inbox
         let work = Task {
-            let inbox = Self.inbox
-            let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
-            let existing = listing.split(separator: "\n").map { String($0) }
-            let (items, progress) = await Task.detached {
-                let items = FilePush.plan(files, into: inbox, existing: existing)
-                return (items, FilePush.Progress(items))
-            }.value
-            try Task.checkCancellation()
-            guard transfer?.id == current.id else { return }
-            transfer?.count = items.count
-            if let item = items.first, items.count == 1 {
+            var last: FilePush.Item?
+            while !transferQueue.isEmpty {
+                let source = transferQueue.removeFirst()
+                // Naming each item just before its push also avoids the items queued ahead of it.
+                let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
+                let existing = listing.split(separator: "\n").map { String($0) }
+                let (item, bytes) = await Task.detached {
+                    (FilePush.plan([source], into: inbox, existing: existing)[0], FilePush.size(of: source))
+                }.value
+                try Task.checkCancellation()
+                guard transfer?.id == id else { return }
                 transfer?.name = (item.remote as NSString).lastPathComponent
-                transfer?.remote = item.remote
+                transfer?.folder = item.folder
+                transfer?.current = item
+                for try await line in FilePush.run([item], device: device) {
+                    guard let fraction = FilePush.fraction(line, of: item), transfer?.id == id,
+                          let state = transfer else { continue }
+                    // Sizes of later drops are summed in the background, so the total may still lag.
+                    let total = max(state.bytes, state.finishedBytes + bytes, 1)
+                    transfer?.progress = (Double(state.finishedBytes) + Double(bytes) * fraction) / Double(total)
+                }
+                // The stream ends quietly rather than throwing when cancelled.
+                try Task.checkCancellation()
+                transfer?.current = nil
+                transfer?.done += 1
+                transfer?.finishedBytes += bytes
+                last = item
             }
-            for try await line in FilePush.run(items, device: device) {
-                guard let (fraction, index) = progress.fraction(line), transfer?.id == current.id else { continue }
-                transfer?.progress = fraction
-                transfer?.done = index
-                transfer?.current = items[index]
+            // Set before any suspension so a drop arriving now starts a new transfer instead of joining
+            // a queue nobody drains.
+            guard transfer?.id == id, let state = transfer else { return }
+            transfer?.progress = 1
+            transfer?.phase = .sent
+            if state.count > 1 || last == nil {
+                transfer?.name = "\(state.count) 项"
+                transfer?.folder = true
+                transfer?.remote = inbox
+            } else if let last {
+                transfer?.remote = last.remote
             }
-            // The stream ends quietly rather than throwing when cancelled.
-            try Task.checkCancellation()
         }
         transferWork = work
         Task {
             do {
                 try await work.value
-                guard transfer?.id == current.id else { return }
-                transfer?.progress = 1
-                transfer?.phase = .sent
                 try await Task.sleep(for: .seconds(2))
-                guard transfer?.id == current.id else { return }
+                guard transfer?.id == id, transfer?.phase == .sent else { return }
                 transfer?.phase = .openable
                 try await Task.sleep(for: .seconds(6))
             } catch is CancellationError {
-                guard transfer?.id == current.id else { return }
+                guard transfer?.id == id else { return }
+                transferQueue = []
                 // adb drops a half-pushed file itself, but a folder keeps the files it finished. The
                 // folder's name was free before this transfer, so removing it cannot touch older files.
                 if let item = transfer?.current, item.folder {
@@ -211,13 +245,13 @@ struct MirrorView: View {
                 transfer?.phase = .cancelled
                 try? await Task.sleep(for: .seconds(3))
             } catch {
-                guard transfer?.id == current.id else { return }
+                guard transfer?.id == id else { return }
+                transferQueue = []
                 transfer?.phase = .failed(error.localizedDescription)
                 try? await Task.sleep(for: .seconds(4))
             }
-            if transfer?.id == current.id { transfer = nil }
+            if transfer?.id == id { transfer = nil }
         }
-        return true
     }
 
     private func open(_ item: Transfer) {
