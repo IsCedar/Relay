@@ -52,29 +52,7 @@ struct GuideView<Footer: View>: View {
     }
 
     private func layout(_ art: some View, title: String, detail: String, note: String? = nil) -> some View {
-        VStack(spacing: 0) {
-            // The art is drawn on a fixed canvas and scaled to the space the window leaves for it.
-            GeometryReader { proxy in
-                art.frame(width: Canvas.width, height: Canvas.height)
-                    .scaleEffect(min(1.2, proxy.size.width / Canvas.width, proxy.size.height / Canvas.height))
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-            .accessibilityHidden(true)
-            VStack(spacing: 10) {
-                Text(title).font(page == .welcome ? .largeTitle.bold() : .title2.bold())
-                    .contentTransition(.opacity)
-                Text(detail).foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let note {
-                    Text(note).font(.footnote).foregroundStyle(.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(minHeight: 130, alignment: .top)
-            footer.frame(minHeight: 64, alignment: .top)
-        }
-        .padding(.bottom, 12)
+        GuideLayout(title: title, detail: detail, note: note, large: page == .welcome) { art } footer: { footer }
     }
 
     // MARK: Welcome
@@ -270,6 +248,44 @@ struct GuideView<Footer: View>: View {
     }
 }
 
+/// The page layout shared by onboarding and the mirror's pause screen:
+/// an illustration scaled to the free space, a caption, and a footer.
+struct GuideLayout<Art: View, Footer: View>: View {
+    let title: String
+    let detail: String
+    var note: String?
+    var large = false
+    @ViewBuilder let art: Art
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The art is drawn on a fixed canvas and scaled to the space the window leaves for it.
+            GeometryReader { proxy in
+                art.frame(width: Canvas.width, height: Canvas.height)
+                    .scaleEffect(min(1.2, proxy.size.width / Canvas.width, proxy.size.height / Canvas.height))
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: 10) {
+                Text(title).font(large ? .largeTitle.bold() : .title2.bold())
+                    .contentTransition(.opacity)
+                Text(detail).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note {
+                    Text(note).font(.footnote).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(minHeight: 130, alignment: .top)
+            footer.frame(minHeight: 64, alignment: .top)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.bottom, 12)
+    }
+}
+
 private enum Canvas {
     static let width: CGFloat = 300
     static let height: CGFloat = 340
@@ -328,7 +344,8 @@ struct HomeScreen: View {
     }
 }
 
-private struct Laptop<Screen: View>: View {
+/// A drawn laptop whose screen shows the given content.
+struct Laptop<Screen: View>: View {
     let width: CGFloat
     @ViewBuilder let screen: Screen
 

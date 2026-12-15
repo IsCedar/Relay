@@ -37,7 +37,12 @@ struct ConnectionView: View {
     private var name: String { Device.displayName(model) }
 
     private func startMirror() {
-        guard mirror == nil, !serial.isEmpty, let host = anchor.window else { return }
+        guard let host = anchor.window else { return }
+        if let mirror {
+            reveal(mirror, from: host)
+            return
+        }
+        guard !serial.isEmpty else { return }
         let device = wired ? serial : (wireless ?? serial)
         clearFields()
         pairing = false
@@ -54,6 +59,12 @@ struct ConnectionView: View {
         window.present()
     }
 
+    private func reveal(_ mirror: PhoneWindow, from host: NSWindow) {
+        step = .mirroring
+        host.orderOut(nil)
+        bringForward(mirror)
+    }
+
     private func bringForward(_ window: NSWindow) {
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -63,7 +74,7 @@ struct ConnectionView: View {
         guard let host = anchor.window, !request.handled else { return }
         request.handled = true
         if let mirror {
-            bringForward(mirror)
+            reveal(mirror, from: host)
         } else if step == .idle && autoConnect && !serial.isEmpty {
             startMirror()
         } else {
@@ -121,13 +132,21 @@ struct ConnectionView: View {
             if let request = note.object as? ReopenRequest { reopen(request) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
-            mirror?.close()
+            guard let host = anchor.window else { return }
+            if let mirror, mirror.handedToPhone {
+                // Closing would let a fresh session start without the Mac owner's authentication.
+                (host as? SetupWindow)?.center(on: mirror.frame)
+                mirror.orderOut(nil)
+            } else {
+                mirror?.close()
+            }
             step = serial.isEmpty ? .usb : .manage
-            if let host = anchor.window { bringForward(host) }
+            bringForward(host)
         }
         .alert("忘记 \(name)？", isPresented: $confirmForget) {
             Button("取消", role: .cancel) {}
             Button("忘记", role: .destructive) {
+                mirror?.close()
                 serial = ""
                 model = ""
                 wireless = nil
@@ -186,9 +205,9 @@ struct ConnectionView: View {
             }
             if wireless == nil { wirelessHelp }
             Spacer(minLength: 0)
-            if wired || wireless != nil {
+            if wired || wireless != nil || mirror != nil {
                 Button(action: startMirror) {
-                    Text(step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
+                    Text(mirror != nil ? "返回" : step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)

@@ -131,6 +131,9 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView = host
     }
 
+    /// Paused because control went back to the phone; resuming needs the Mac owner.
+    var handedToPhone: Bool { phonePauseReason != nil }
+
     func pauseForPhone(_ reason: String) {
         guard generation != nil else { return }
         phonePauseReason = reason
@@ -168,35 +171,57 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
             }
         }
         let biometric = authContext
-        let reason = macLocked ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复" : "请先解锁 Mac") : phonePauseReason
+        let detail = macLocked
+            ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复镜像。" : "请先解锁 Mac。")
+            : (phonePauseReason ?? "") + "验证 Mac 的指纹或密码即可继续镜像。"
         let host = NSHostingView(rootView: PhoneFrame {
-            VStack(spacing: 14) {
-                VStack(spacing: 8) {
-                    Image(systemName: macLocked ? "lock.fill" : "iphone").font(.title)
-                    Text(macLocked ? "镜像已暂停" : "正在手机上使用").font(.headline)
-                    Text(reason ?? "")
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+            GuideLayout(title: macLocked ? "镜像已暂停" : "正在手机上使用", detail: detail) {
+                HStack(alignment: .bottom, spacing: 18) {
+                    Laptop(width: 110) {
+                        Image(systemName: macLocked ? "lock.fill" : "touchid")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.secondary)
+                    }
+                    MiniPhone(width: 120) {
+                        if macLocked { Color.black } else { HomeScreen() }
+                    }
                 }
-                .allowsHitTesting(false)
-                if macLocked {
-                    Button("重新检查") { [weak self] in self?.privacy.recheck() }
-                } else {
+            } footer: {
+                VStack(spacing: 14) {
                     if let biometric {
-                        TouchIDView(context: biometric).frame(width: 54, height: 54)
-                        Text("用 Touch ID 回到 Mac").font(.callout).foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            TouchIDView(context: biometric).frame(width: 44, height: 44)
+                            Text("用 Touch ID 回到 Mac")
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                     }
-                    Button(biometric == nil ? "继续镜像" : "使用密码") { [weak self] in
-                        self?.authenticate(LAContext(), policy: .deviceOwnerAuthentication)
+                    Button { [weak self] in
+                        if macLocked {
+                            self?.privacy.recheck()
+                        } else {
+                            self?.authenticate(LAContext(), policy: .deviceOwnerAuthentication)
+                        }
+                    } label: {
+                        Text(macLocked ? "重新检查" : biometric == nil ? "继续镜像" : "使用密码")
+                            .frame(maxWidth: .infinity)
                     }
+                    .controlSize(.large)
                     .buttonStyle(.borderedProminent)
-                    Button("管理连接") {
-                        NotificationCenter.default.post(name: .manageConnection, object: nil)
+                    HStack(spacing: 28) {
+                        if !macLocked {
+                            Button("管理连接") {
+                                NotificationCenter.default.post(name: .manageConnection, object: nil)
+                            }
+                        }
+                        Button("停止镜像") { [weak self] in self?.close() }
+                            .foregroundStyle(.red.opacity(0.85))
                     }
+                    .buttonStyle(.plain)
+                    .font(.callout)
                 }
-                Button("停止镜像") { [weak self] in self?.close() }
             }
-            .padding(.horizontal, 18)
+            .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WindowHandle())
         })
