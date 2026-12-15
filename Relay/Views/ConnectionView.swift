@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 @MainActor final class ReopenRequest {
@@ -23,6 +24,8 @@ struct ConnectionView: View {
     @State private var message = ""
     @State private var busy = false
     @State private var connecting = false
+    @State private var verifying = false
+    @AppStorage(PhoneWindow.handoffPendingKey) private var handoffPending = false
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
@@ -42,8 +45,28 @@ struct ConnectionView: View {
             reveal(mirror, from: host)
             return
         }
-        guard !serial.isEmpty else { return }
+        guard !serial.isEmpty, !verifying else { return }
         let device = wired ? serial : (wireless ?? serial)
+        guard handoffPending else { open(device, from: host); return }
+        verifying = true
+        Task {
+            defer { verifying = false }
+            let state = await PhonePower.read(device: device, using: bridge)
+            // A locked phone has to be unlocked on the phone itself, which already proves its owner has it.
+            if state.power != .asleep && !state.keyguardLocked {
+                let approved = try? await LAContext().evaluatePolicy(
+                    .deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机")
+                guard approved == true else {
+                    if step == .launch { step = .manage }
+                    return
+                }
+            }
+            handoffPending = false
+            if mirror == nil { open(device, from: host) }
+        }
+    }
+
+    private func open(_ device: String, from host: NSWindow) {
         clearFields()
         pairing = false
         manual = false
@@ -147,6 +170,7 @@ struct ConnectionView: View {
             Button("取消", role: .cancel) {}
             Button("忘记", role: .destructive) {
                 mirror?.close()
+                handoffPending = false
                 serial = ""
                 model = ""
                 wireless = nil

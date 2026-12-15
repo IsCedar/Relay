@@ -131,12 +131,17 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView = host
     }
 
+    /// Set when a session ends while handed to the phone, so the next session also needs the Mac owner.
+    static let handoffPendingKey = "mirror.handoffPending"
+
     /// Paused because control went back to the phone; resuming needs the Mac owner.
     var handedToPhone: Bool { phonePauseReason != nil }
 
     func pauseForPhone(_ reason: String) {
         guard generation != nil else { return }
         phonePauseReason = reason
+        // Quitting the app does not close windows, so record the pending handoff now.
+        UserDefaults.standard.set(true, forKey: Self.handoffPendingKey)
         showPrivacyScreen(macLocked: privacy.paused)
     }
 
@@ -150,6 +155,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
                 self.authContext?.invalidate()
                 self.authContext = nil
                 self.phonePauseReason = nil
+                UserDefaults.standard.set(false, forKey: Self.handoffPendingKey)
                 self.showMirror()
             }
         }
@@ -331,6 +337,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        UserDefaults.standard.set(handedToPhone, forKey: Self.handoffPendingKey)
         authContext?.invalidate()
         authContext = nil
         generation = nil
