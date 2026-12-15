@@ -1,0 +1,160 @@
+import Foundation
+
+enum FilePush {
+    struct Item: Sendable, Equatable {
+        let source: URL
+        let remote: String
+        let folder: Bool
+    }
+
+    /// Gives each source a name in `target` that clashes neither with `existing` nor with an earlier
+    /// source, numbering it the way Finder does: `photo.png`, `photo (1).png`, `photo (2).png`.
+    /// Shared storage on Android ignores case, so names are compared case-insensitively.
+    static func plan(_ sources: [URL], into target: String, existing: [String]) -> [Item] {
+        var taken = Set(existing.map { $0.lowercased() })
+        return sources.map { source in
+            let folder = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let name = source.lastPathComponent as NSString
+            let stem = folder ? name as String : name.deletingPathExtension
+            let suffix = folder || name.pathExtension.isEmpty ? "" : "." + name.pathExtension
+            var candidate = name as String
+            var number = 1
+            while taken.contains(candidate.lowercased()) {
+                candidate = "\(stem) (\(number))\(suffix)"
+                number += 1
+            }
+            taken.insert(candidate.lowercased())
+            return Item(source: source, remote: target + "/" + candidate, folder: folder)
+        }
+    }
+
+    /// How far adb is through `item`, from one of its progress lines. For a file adb prints
+    /// `[ 64%] <remote file>`; for a folder the leading figure covers the whole folder:
+    /// `[ 38%] <remote folder>/<file>: 64%`.
+    static func fraction(_ line: String, of item: Item) -> Double? {
+        guard let match = line.firstMatch(of: /^\[\s*(\d+)%\] (.+)$/), let percent = Double(match.1) else { return nil }
+        let path = String(match.2)
+        guard item.folder ? path.hasPrefix(item.remote + "/") : path == item.remote else { return nil }
+        return percent / 100
+    }
+
+    static func size(of url: URL) -> Int64 {
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
+        var sum = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        while let file = files?.nextObject() as? URL {
+            sum += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        return sum
+    }
+
+    /// Pushes each item to its remote path in turn and yields adb's output line by line. One push per
+    /// item, because a single `adb push` into a folder cannot rename what it copies.
+    static func run(_ items: [Item], device: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let running = Running()
+            continuation.onTermination = { _ in running.stop() }
+            DispatchQueue.global().async {
+                do {
+                    for item in items {
+                        try push(item, device: device, running: running) { continuation.yield($0) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    private static func push(_ item: Item, device: String, running: Running,
+                             output: (String) -> Void) throws {
+        // adb only prints progress when its output is a terminal.
+        var primary: Int32 = 0, replica: Int32 = 0
+        guard openpty(&primary, &replica, nil, nil, nil) == 0 else {
+            throw Bridge.Failure("无法开始传输。")
+        }
+        let reader = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
+        let writer = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
+        let task = try Bridge.process(["-s", device, "push", item.source.path, item.remote])
+        task.environment = ProcessInfo.processInfo.environment.merging(["TERM": "xterm"]) { $1 }
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = writer
+        task.standardError = writer
+        try running.start(task)
+        try writer.close()
+        var pending = ""
+        var last = ""
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        // Unlike FileHandle.read(upToCount:), read(2) returns each progress line as it arrives. It
+        // fails with EIO once adb exits and closes its end of the terminal.
+        while case let count = read(reader.fileDescriptor, &buffer, buffer.count), count > 0 {
+            pending += String(decoding: buffer[..<count], as: UTF8.self)
+            var lines = pending.components(separatedBy: CharacterSet(charactersIn: "\r\n"))
+            pending = lines.removeLast()
+            for line in lines {
+                let text = line.replacingOccurrences(of: "\u{1B}[K", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty else { continue }
+                last = text
+                output(text)
+            }
+        }
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else {
+            throw Bridge.Failure(last.isEmpty ? "传输已中断。" : last)
+        }
+    }
+
+    /// The adb process of the item being pushed, so ending the stream can stop it.
+    private final class Running: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: Process?
+        private var stopped = false
+
+        func start(_ task: Process) throws {
+            try lock.withLock {
+                guard !stopped else { throw CancellationError() }
+                self.task = task
+                try task.run()
+            }
+        }
+
+        func stop() {
+            lock.withLock {
+                stopped = true
+                if task?.isRunning == true { task?.terminate() }
+            }
+        }
+    }
+
+    /// Opens `path` in the system file browser, the only one that honours a starting folder; others,
+    /// such as MIUI's, open at the storage root. Its package name differs between Google and AOSP builds.
+    static func openFolder(_ path: String, device: String) async throws {
+        let document = "primary:" + path.replacingOccurrences(of: "/sdcard/", with: "")
+        guard let id = document.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
+        let browser = "$(pm list packages documentsui | head -1 | sed 's/^package:/-p /')"
+        _ = try await Bridge().run(["-s", device, "shell", "am start \(browser) -a android.intent.action.VIEW -d "
+                                    + quoted("content://com.android.externalstorage.documents/document/" + id)
+                                    + " -t vnd.android.document/directory"])
+    }
+
+    /// Where items promised by apps such as Photos are exported before their push; each is removed
+    /// once pushed or abandoned.
+    static let exports = FileManager.default.temporaryDirectory.appendingPathComponent("Relay Exports")
+
+    /// Removes `url` if it is an export, with its drop's folder once that is empty. Dropped originals
+    /// are never touched.
+    static func discardExport(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        guard folder.deletingLastPathComponent().standardizedFileURL == exports.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// adb joins shell arguments with spaces for the phone's shell to parse again.
+    static func quoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}

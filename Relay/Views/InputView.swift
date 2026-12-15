@@ -8,6 +8,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         willSet { if video != newValue { cancelTouch() } }
     }
     var reverseHorizontal = true
+    var dropping: ((Bool) -> Void)?
+    var drop: ((NSPasteboard) -> Bool)?
     var contentFollowsFingers = true
     private var gesture = ScrollGesture()
     private var touch: VideoPoint?
@@ -28,6 +30,23 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         } else {
             cancelTouch()
         }
+    }
+
+    // Dropping is handled here rather than in SwiftUI, whose drop handling cannot receive the file
+    // promises that Photos and similar apps drag instead of file URLs.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard drop != nil else { return [] }
+        dropping?(true)
+        return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { dropping?(false) }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) { dropping?(false) }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropping?(false)
+        return drop?(sender.draggingPasteboard) ?? false
     }
 
     @objc private func cancelTouch() {

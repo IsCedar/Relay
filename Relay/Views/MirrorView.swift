@@ -17,9 +17,17 @@ struct MirrorView: View {
     @State private var errorText: String?
     @State private var attempt = 0
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
+    @State private var dropTargeted = false
+    @State private var transfer: Transfer?
+    @State private var transferWork: Task<Void, Error>?
+    @State private var transferQueue: [URL] = []
+
+    private static let inbox = "/sdcard/Download/Relay"
 
     var body: some View {
-        PhoneFrame(bar: controls) { display }
+        PhoneFrame(bar: controls) {
+            display.overlay { transferOverlay }
+        }
         .environment(\.colorScheme, .dark)
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
@@ -87,7 +95,8 @@ struct MirrorView: View {
     private var display: some View {
         ZStack {
             Color.black
-            Display(screen: screen, channel: ready && power != .asleep ? channel : nil, video: size)
+            Display(screen: screen, channel: ready && power != .asleep ? channel : nil, video: size,
+                    dropping: { dropTargeted = $0 }, drop: receive)
             if let errorText {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
@@ -123,6 +132,187 @@ struct MirrorView: View {
                 ProgressView(connectionMessage)
             }
         }
+    }
+
+    private var transferOverlay: some View {
+        ZStack(alignment: .top) {
+            if dropTargeted {
+                ZStack {
+                    Color.black.opacity(0.6)
+                    VStack(spacing: 10) {
+                        Image(systemName: "square.and.arrow.down").font(.system(size: 34))
+                        Text("松开即可传输到手机").font(.headline)
+                        Text("文件存放在 Download/Relay").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            if let transfer {
+                TransferBanner(transfer: transfer) { openInbox() } cancel: { transferWork?.cancel() }
+                    .padding(10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.easeInOut(duration: 0.25), value: dropTargeted)
+        .animation(.easeInOut(duration: 0.3), value: transfer?.id)
+    }
+
+    /// Files arrive as URLs from Finder but as promises from Photos and similar apps, which export each
+    /// one into a folder of ours when asked; the export joins the queue once written, in its original format.
+    private func receive(_ pasteboard: NSPasteboard) -> Bool {
+        let objects = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self, NSURL.self],
+                                             options: [.urlReadingFileURLsOnly: true]) ?? []
+        let urls = objects.compactMap { $0 as? URL }
+        let promises = objects.compactMap { $0 as? NSFilePromiseReceiver }
+        if !urls.isEmpty { _ = send(urls) }
+        guard !promises.isEmpty else { return !urls.isEmpty }
+        let folder = FilePush.exports.appendingPathComponent(UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else {
+            return !urls.isEmpty
+        }
+        // The banner shows at once: an export can take a while, such as an iCloud video being downloaded.
+        beginTransfer(named: Self.preparing, folder: false)
+        guard let id = transfer?.id else { return false }
+        transfer?.count += promises.count
+        transfer?.exporting += promises.count
+        for promise in promises {
+            // The export runs in the promising app; only its completion is called back, on the main queue
+            // this view is isolated to.
+            promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: .main) { url, error in
+                // An export finishing after its transfer was cancelled or failed is not pushed.
+                guard transfer?.id == id, transfer?.phase == .sending else {
+                    if error == nil { FilePush.discardExport(url) }
+                    return
+                }
+                transfer?.exporting -= 1
+                if let error {
+                    transfer?.count -= 1
+                    transfer?.exportError = error.localizedDescription
+                } else {
+                    enqueue([url])
+                }
+            }
+        }
+        return true
+    }
+
+    private static let preparing = "正在准备文件…"
+
+    /// Drops while a transfer runs join its queue; items are pushed one at a time in drop order.
+    private func send(_ urls: [URL]) -> Bool {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return false }
+        beginTransfer(named: files[0].lastPathComponent,
+                      folder: (try? files[0].resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        transfer?.count += files.count
+        enqueue(files)
+        return true
+    }
+
+    private func beginTransfer(named name: String, folder: Bool) {
+        guard transfer?.phase != .sending else { return }
+        transfer = Transfer(name: name, folder: folder, count: 0)
+        transferQueue = []
+        startTransfer()
+    }
+
+    private func enqueue(_ files: [URL]) {
+        guard let id = transfer?.id else { return }
+        transferQueue += files
+        Task {
+            let bytes = await Task.detached { files.reduce(0) { $0 + FilePush.size(of: $1) } }.value
+            if transfer?.id == id { transfer?.bytes += bytes }
+        }
+    }
+
+    private func startTransfer() {
+        guard let id = transfer?.id else { return }
+        let inbox = Self.inbox
+        let work = Task {
+            while true {
+                if transferQueue.isEmpty {
+                    guard let state = transfer, state.id == id, state.exporting > 0 else { break }
+                    transfer?.name = Self.preparing
+                    transfer?.folder = false
+                    try await Task.sleep(for: .milliseconds(250))
+                    continue
+                }
+                let source = transferQueue.removeFirst()
+                // Naming each item just before its push also avoids the items queued ahead of it.
+                let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
+                let existing = listing.split(separator: "\n").map { String($0) }
+                let (item, bytes) = await Task.detached {
+                    (FilePush.plan([source], into: inbox, existing: existing)[0], FilePush.size(of: source))
+                }.value
+                try Task.checkCancellation()
+                guard transfer?.id == id else { return }
+                transfer?.name = (item.remote as NSString).lastPathComponent
+                transfer?.folder = item.folder
+                transfer?.current = item
+                for try await line in FilePush.run([item], device: device) {
+                    guard let fraction = FilePush.fraction(line, of: item), transfer?.id == id,
+                          let state = transfer else { continue }
+                    // Sizes of later drops are summed in the background, so the total may still lag.
+                    let total = max(state.bytes, state.finishedBytes + bytes, 1)
+                    transfer?.progress = (Double(state.finishedBytes) + Double(bytes) * fraction) / Double(total)
+                }
+                // The stream ends quietly rather than throwing when cancelled.
+                try Task.checkCancellation()
+                FilePush.discardExport(source)
+                transfer?.current = nil
+                transfer?.done += 1
+                transfer?.finishedBytes += bytes
+            }
+            // Set before any suspension so a drop arriving now starts a new transfer instead of joining
+            // a queue nobody drains.
+            guard transfer?.id == id, let state = transfer else { return }
+            if state.count == 0 { throw Bridge.Failure(state.exportError ?? "没有可传输的文件。") }
+            transfer?.progress = 1
+            transfer?.phase = .sent
+            if state.count > 1 {
+                transfer?.name = "\(state.count) 项"
+                transfer?.folder = true
+            }
+        }
+        transferWork = work
+        Task {
+            do {
+                try await work.value
+                try await Task.sleep(for: .seconds(2))
+                guard transfer?.id == id, transfer?.phase == .sent else { return }
+                transfer?.phase = .openable
+                try await Task.sleep(for: .seconds(6))
+            } catch is CancellationError {
+                guard transfer?.id == id else { return }
+                abandonQueue()
+                // adb drops a half-pushed file itself, but a folder keeps the files it finished. The
+                // folder's name was free before this transfer, so removing it cannot touch older files.
+                if let item = transfer?.current, item.folder {
+                    _ = try? await Bridge().run(["-s", device, "shell", "rm -rf " + FilePush.quoted(item.remote)])
+                }
+                transfer?.phase = .cancelled
+                try? await Task.sleep(for: .seconds(3))
+            } catch {
+                guard transfer?.id == id else { return }
+                abandonQueue()
+                transfer?.phase = .failed(error.localizedDescription)
+                try? await Task.sleep(for: .seconds(4))
+            }
+            if transfer?.id == id { transfer = nil }
+        }
+    }
+
+    private func abandonQueue() {
+        for source in transferQueue + [transfer?.current?.source].compactMap({ $0 }) {
+            FilePush.discardExport(source)
+        }
+        transferQueue = []
+    }
+
+    private func openInbox() {
+        transfer = nil
+        Task { try? await FilePush.openFolder(Self.inbox, device: device) }
     }
 
     private var panelConfirmed: Bool { lastConfirmation != nil }
@@ -268,6 +458,8 @@ private struct Display: NSViewRepresentable {
     let screen: Screen
     let channel: ControlChannel?
     let video: CGSize
+    let dropping: (Bool) -> Void
+    let drop: (NSPasteboard) -> Bool
     var preferences = ScrollPreferences()
 
     func makeNSView(context: Context) -> InputView {
@@ -278,6 +470,9 @@ private struct Display: NSViewRepresentable {
         screen.layer.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull()]
         view.layer = screen.layer
         view.wantsLayer = true
+        view.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map {
+            NSPasteboard.PasteboardType($0)
+        })
         return view
     }
 
@@ -286,5 +481,7 @@ private struct Display: NSViewRepresentable {
         view.video = video
         view.reverseHorizontal = preferences.reverseHorizontal
         view.contentFollowsFingers = preferences.contentFollowsFingers
+        view.dropping = dropping
+        view.drop = drop
     }
 }
