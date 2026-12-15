@@ -3,34 +3,31 @@ import Combine
 import LocalAuthentication
 
 struct PhoneLayout {
-    static let bezel: CGFloat = 6
+    /// Frame around the screen: the title bar on top and a thin border on the other sides.
+    static let side: CGFloat = 10
+    static let top: CGFloat = 38
     /// Phone window height until the user resizes one.
     static func defaultHeight(in area: CGRect) -> CGFloat { min(780, area.height - 60).rounded() }
     let video: CGSize
 
-    static func radius(for size: CGSize) -> CGFloat { max(bezel, min(size.width, size.height) * 0.085) }
+    static func radius(for screen: CGSize) -> CGFloat { max(4, min(screen.width, screen.height) * 0.085) }
 
-    /// The title bar sits on the window's top edge and reaches down over its rounded corners.
-    static func controlsFrame(for phone: CGRect, in area: CGRect) -> CGRect {
-        let overlap = radius(for: phone.size)
-        let height = TitleBar.height + overlap
-        return CGRect(x: phone.minX, y: min(phone.maxY - overlap, area.maxY - height),
-                      width: phone.width, height: height)
-    }
+    /// Long edge of the screen inside a window of this size.
+    static func longEdge(of size: CGSize) -> CGFloat { max(size.width - 2 * side, size.height - top - side) }
 
     func size(in available: CGSize, longEdge: CGFloat = .infinity) -> CGSize {
-        let border = 2 * Self.bezel
-        let scale = min((available.width - border) / video.width,
-                        (available.height - border) / video.height,
+        let width = 2 * Self.side, height = Self.top + Self.side
+        let scale = min((available.width - width) / video.width,
+                        (available.height - height) / video.height,
                         longEdge / max(video.width, video.height))
-        return CGSize(width: (video.width * scale).rounded() + border,
-                      height: (video.height * scale).rounded() + border)
+        return CGSize(width: (video.width * scale).rounded() + width,
+                      height: (video.height * scale).rounded() + height)
     }
 
     func resize(from current: CGSize, to proposed: CGSize, in available: CGSize) -> CGSize {
         let widthDriven = abs(proposed.width - current.width) >= abs(proposed.height - current.height)
-        let scale = widthDriven ? (proposed.width - 2 * Self.bezel) / video.width
-            : (proposed.height - 2 * Self.bezel) / video.height
+        let scale = widthDriven ? (proposed.width - 2 * Self.side) / video.width
+            : (proposed.height - Self.top - Self.side) / video.height
         let minimum = 1 / min(video.width, video.height)
         return size(in: available, longEdge: max(minimum, scale) * max(video.width, video.height))
     }
@@ -60,25 +57,38 @@ struct DesignScaled<Content: View>: View {
     }
 }
 
-/// The phone-shaped bezel shared by the setup window and the mirror window.
+/// The window frame shared by setup and mirroring. Like iPhone Mirroring, the border and title bar
+/// are always laid out but drawn only on hover, so the screen never moves or slides under the menu bar.
 struct PhoneFrame<Content: View>: View {
+    let bar: TitleBar
     @ViewBuilder let content: Content
+    @State private var hovering = false
 
     var body: some View {
         GeometryReader { proxy in
-            let radius = PhoneLayout.radius(for: proxy.size)
-            let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
-                .padding(PhoneLayout.bezel)
-                .background(.black, in: outer)
-                .overlay {
-                    outer.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                        .allowsHitTesting(false)
+            let screen = CGSize(width: max(0, proxy.size.width - 2 * PhoneLayout.side),
+                                height: max(0, proxy.size.height - PhoneLayout.top - PhoneLayout.side))
+            let radius = PhoneLayout.radius(for: screen)
+            let outer = RoundedRectangle(cornerRadius: radius + PhoneLayout.side, style: .continuous)
+            ZStack(alignment: .top) {
+                ZStack(alignment: .top) {
+                    outer.fill(.regularMaterial)
+                    outer.strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                    WindowHandle()
+                    bar.frame(height: PhoneLayout.top)
                 }
+                .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)
+                content
+                    .frame(width: screen.width, height: screen.height)
+                    .background(.black)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .padding(.top, PhoneLayout.top)
+            }
+        }
+        .onHover { over in
+            withAnimation(.easeOut(duration: 0.15)) { hovering = over }
+            DispatchQueue.main.async { bar.window?.invalidateShadow() }
         }
         .environment(\.colorScheme, .dark)
     }
@@ -94,10 +104,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
     private static let placementKey = "phone.frame"
-    private let controls = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                                   backing: .buffered, defer: false)
-    private var hiding: Task<Void, Never>?
-    private var showingControls = false
     private var setup: NSView?
     private var showingSetup = true
 
@@ -110,12 +116,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         let saved = UserDefaults.standard.string(forKey: Self.placementKey).map(NSRectFromString) ?? .zero
         let display = NSScreen.screens.first { !$0.frame.intersection(saved).isEmpty } ?? NSScreen.main
         let area = display?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
-        let border = 2 * PhoneLayout.bezel
         if !saved.isEmpty {
-            layout = PhoneLayout(video: CGSize(width: saved.width - border, height: saved.height - border))
+            layout = PhoneLayout(video: CGSize(width: saved.width - 2 * PhoneLayout.side,
+                                               height: saved.height - PhoneLayout.top - PhoneLayout.side))
         }
         let anchor = saved.isEmpty ? area : saved
-        let edge = (saved.isEmpty ? PhoneLayout.defaultHeight(in: area) : max(saved.width, saved.height)) - border
+        let edge = saved.isEmpty
+            ? PhoneLayout.defaultHeight(in: area) - PhoneLayout.top - PhoneLayout.side
+            : PhoneLayout.longEdge(of: saved.size)
         let initial = layout.frame(centeredAt: CGPoint(x: anchor.midX, y: anchor.midY), in: area, longEdge: edge)
         super.init(contentRect: initial, styleMask: [.borderless, .resizable, .miniaturizable, .closable],
                    backing: .buffered, defer: false)
@@ -124,27 +132,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         backgroundColor = .clear
         hasShadow = true
         title = "Relay"
-        controls.isReleasedWhenClosed = false
-        controls.backgroundColor = .clear
-        controls.isOpaque = false
-        controls.hasShadow = true
-        controls.hidesOnDeactivate = false
         delegate = self
         setFrame(initial, display: false)
-        let host = NSHostingView(rootView: PhoneFrame {
+        let host = NSHostingView(rootView: PhoneFrame(bar: TitleBar(window: self)) {
             DesignScaled { ConnectionView(host: self) }.background(WindowHandle())
-        }
-        .onContinuousHover { [weak self] phase in
-            if case .active(let location) = phase { self?.hover(location.y < 24) } else { self?.hover(false) }
         })
         host.sizingOptions = []
         setup = host
         contentView = host
-        showSetupBar()
-    }
-
-    private func showSetupBar() {
-        updateControls(AnyView(TitleBar(window: self)))
     }
 
     /// Resizes the window so the mirrored screen matches the phone's physical size.
@@ -185,8 +180,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         guard !showingSetup else { return }
         showingSetup = true
         generation = nil
-        detachControls()
-        showSetupBar()
         contentView = setup
     }
 
@@ -209,8 +202,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         makeMirror = nil
         phonePauseReason = nil
         title = "Relay"
-        detachControls()
-        showSetupBar()
         showingSetup = true
         contentView = setup
         let stop = onStop
@@ -257,13 +248,11 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private func showPrivacyScreen(macLocked: Bool) {
         generation = nil
         contentView?.isHidden = true
-        detachControls()
-        controls.contentView = nil
         contentView = nil
         let detail = macLocked
             ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复镜像。" : "请先解锁 Mac。")
             : (phonePauseReason ?? "") + "验证 Mac 的指纹或密码即可继续镜像。"
-        let host = NSHostingView(rootView: PhoneFrame { DesignScaled {
+        let host = NSHostingView(rootView: PhoneFrame(bar: TitleBar(window: self)) { DesignScaled {
             GuideLayout(title: macLocked ? "镜像已暂停" : "正在手机上使用", detail: detail) {
                 HStack(alignment: .bottom, spacing: 18) {
                     Laptop(width: 110) {
@@ -311,75 +300,16 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView = host
     }
 
-    func updateControls(_ view: AnyView) {
-        if let host = controls.contentView as? NSHostingView<AnyView> {
-            host.rootView = view
-        } else {
-            let host = NSHostingView(rootView: view)
-            host.sizingOptions = []
-            controls.contentView = host
-        }
-    }
-
-    func hover(_ inside: Bool) {
-        hiding?.cancel()
-        if inside {
-            guard !showingControls, isVisible, !isMiniaturized else { return }
-            showingControls = true
-            positionControls()
-            if controls.parent == nil {
-                controls.alphaValue = 0
-                addChildWindow(controls, ordered: .above)
-                controls.orderFront(nil)
-            }
-            NSAnimationContext.runAnimationGroup {
-                $0.duration = 0.14
-                controls.animator().alphaValue = 1
-            }
-        } else if showingControls {
-            hiding = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(420))
-                guard !Task.isCancelled, let self else { return }
-                guard !controls.frame.contains(NSEvent.mouseLocation) else { return }
-                showingControls = false
-                await NSAnimationContext.runAnimationGroup {
-                    $0.duration = 0.14
-                    controls.animator().alphaValue = 0
-                }
-                if !Task.isCancelled && !showingControls { detachControls() }
-            }
-        }
-    }
-
-    private func positionControls() {
-        controls.setFrame(PhoneLayout.controlsFrame(for: frame, in: area), display: true)
-    }
-
-    private func detachControls() {
-        showingControls = false
-        hiding?.cancel()
-        if controls.parent != nil { removeChildWindow(controls) }
-        controls.orderOut(nil)
-    }
-
     func finishDrag() {
         setFrameOrigin(CGPoint(x: max(area.minX, min(frame.minX, area.maxX - frame.width)),
                                y: max(area.minY, min(frame.minY, area.maxY - frame.height))))
-        positionControls()
-        hover(controls.frame.contains(NSEvent.mouseLocation))
     }
-
-    func windowDidResize(_ notification: Notification) {
-        if showingControls { positionControls() }
-    }
-
-    func windowWillMiniaturize(_ notification: Notification) { detachControls() }
 
     private var area: CGRect { screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame }
 
     func fit(video: CGSize) {
         guard layout.video != video else { return }
-        let edge = max(frame.width, frame.height) - 2 * PhoneLayout.bezel
+        let edge = PhoneLayout.longEdge(of: frame.size)
         layout = PhoneLayout(video: video)
         apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: restoredFrame == nil ? edge : .infinity)
     }
@@ -393,7 +323,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         if let saved = restoredFrame {
             restoredFrame = nil
             apply(center: CGPoint(x: saved.midX, y: saved.midY),
-                  edge: max(saved.width, saved.height) - 2 * PhoneLayout.bezel)
+                  edge: PhoneLayout.longEdge(of: saved.size))
         } else {
             restoredFrame = frame
             apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: .infinity)

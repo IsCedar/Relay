@@ -6,7 +6,6 @@ struct MirrorView: View {
     let serial: String
     let options: VideoStream.Options
     let phone: PhoneActions
-    @State private var pointerAtTop = false
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 20)
     @State private var channel: ControlChannel?
@@ -20,19 +19,7 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
 
     var body: some View {
-        PhoneFrame { display }
-        .background(ControlHost(phone: phone, content: AnyView(controls)))
-        .onContinuousHover { phase in
-            let atTop: Bool
-            switch phase {
-            case .active(let location): atTop = location.y < 24
-            case .ended: atTop = false
-            }
-            if atTop != pointerAtTop {
-                pointerAtTop = atTop
-                phone.window?.hover(atTop)
-            }
-        }
+        PhoneFrame(bar: controls) { display }
         .environment(\.colorScheme, .dark)
         .task(id: monitoredChannel) {
             guard panelConfirmed, let connection = channel else { return }
@@ -209,7 +196,7 @@ struct MirrorView: View {
         channel?.send(Control.key(.wakeUp))
     }
 
-    private var controls: some View {
+    private var controls: TitleBar {
         TitleBar(window: phone.window, title: phone.window?.title) { command in
             switch command {
             case .recent: channel?.send(Control.key(.recent))
@@ -296,15 +283,5 @@ private struct Display: NSViewRepresentable {
         view.video = video
         view.reverseHorizontal = preferences.reverseHorizontal
         view.contentFollowsFingers = preferences.contentFollowsFingers
-    }
-}
-
-private struct ControlHost: NSViewRepresentable {
-    let phone: PhoneActions
-    let content: AnyView
-
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        phone.window?.updateControls(content)
     }
 }

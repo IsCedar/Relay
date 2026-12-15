@@ -23,11 +23,8 @@ enum PhoneCommand: CaseIterable {
     }
 }
 
-/// The bar that extends the phone window upward on hover, like a window title bar.
-/// It also covers the window's top bezel, so the two read as one frame.
+/// The window buttons and phone commands at the top of the phone window frame.
 struct TitleBar: View {
-    static let height: CGFloat = 36
-
     let window: PhoneWindow?
     var title: String?
     var perform: ((PhoneCommand) -> Void)?
@@ -60,11 +57,6 @@ struct TitleBar: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 14)
-        .frame(height: Self.height)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background { chrome }
-        .onHover { window?.hover($0) }
-        .environment(\.colorScheme, .dark)
     }
 
     private var lights: some View {
@@ -118,31 +110,5 @@ struct TitleBar: View {
         }
         .help(label)
         .accessibilityLabel(label)
-    }
-
-    // The panel reaches down over the window's top corners; the screen shows through a hole
-    // cut where the phone frame draws it.
-    private var chrome: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let radius = size.height - Self.height
-            let bezel = PhoneLayout.bezel
-            let outer = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
-            let screen = CGRect(x: bezel, y: Self.height + bezel, width: size.width - 2 * bezel, height: radius * 2)
-            ZStack {
-                Path { path in
-                    path.addPath(outer.path(in: CGRect(origin: .zero, size: size)))
-                    path.addPath(RoundedRectangle(cornerRadius: max(0, radius - bezel), style: .continuous).path(in: screen))
-                }
-                .fill(.black, style: FillStyle(eoFill: true))
-                // Taller than the panel so the clipped bottom edge draws no line across the screen.
-                outer.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .gray.opacity(0.4)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                    .frame(height: size.height + 4)
-                    .frame(height: size.height, alignment: .top)
-                    .clipped()
-                WindowHandle().frame(height: Self.height).frame(maxHeight: .infinity, alignment: .top)
-            }
-        }
     }
 }
