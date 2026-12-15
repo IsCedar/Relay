@@ -21,21 +21,7 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
 
     var body: some View {
-        GeometryReader { proxy in
-            let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
-            let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
-            display
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: radius - PhoneLayout.bezel, style: .continuous))
-                .padding(PhoneLayout.bezel)
-                .background(.black, in: outer)
-                .overlay {
-                    outer.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(0.65), .gray.opacity(0.4), .black, .gray],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                        .allowsHitTesting(false)
-                }
-        }
+        PhoneFrame { display }
         .background(ControlHost(phone: phone, content: AnyView(controls)))
         .onContinuousHover { phase in
             let atTop: Bool

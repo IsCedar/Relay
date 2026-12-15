@@ -6,16 +6,19 @@ import SwiftUI
     init() { SingleInstance.enforce() }
 
     var body: some Scene {
-        Window("Relay", id: "connection") {
-            ConnectionView()
-        }
-        .windowResizability(.contentSize)
-
         Settings { RelaySettings() }
     }
 }
 
 final class RelayDelegate: NSObject, NSApplicationDelegate {
+    private var setup: SetupWindow?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let window = SetupWindow()
+        setup = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         for case let phone as PhoneWindow in sender.windows where phone.contentView != nil {
             phone.close()
@@ -28,6 +31,7 @@ final class RelayDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let request = ReopenRequest()
         NotificationCenter.default.post(name: ReopenRequest.notification, object: request)
-        return !request.handled
+        if !request.handled { setup?.makeKeyAndOrderFront(nil) }
+        return false
     }
 }

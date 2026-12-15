@@ -6,7 +6,7 @@ import SwiftUI
 }
 
 struct ConnectionView: View {
-    private enum Step { case launch, welcome, usb, wireless, manage, mirroring, idle }
+    private enum Step { case launch, welcome, debugging, usb, handoff, touchID, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
     @State private var anchor = NSView()
@@ -43,6 +43,7 @@ struct ConnectionView: View {
         manual = false
         let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
                                  options: .init(audio: audio, clipboard: clipboard)) {
+            if let frame = mirror?.frame { (host as? SetupWindow)?.center(on: frame) }
             mirror = nil
             step = .idle
         }
@@ -78,7 +79,13 @@ struct ConnectionView: View {
             case .launch, .mirroring:
                 ProgressView("正在连接 \(name)…")
             case .welcome:
-                WelcomeView { step = .usb }
+                WelcomeView { step = .debugging }
+            case .debugging:
+                GuideView(page: .debugging) { step = .usb }
+            case .handoff:
+                GuideView(page: .handoff) { step = .touchID }
+            case .touchID:
+                GuideView(page: .touchID) { step = .wireless }
             case .usb:
                 usbSetup
             case .wireless, .manage:
@@ -89,8 +96,8 @@ struct ConnectionView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(32).frame(width: 440).frame(minHeight: 340)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowAnchor(view: anchor))
         .animation(.easeInOut(duration: 0.2), value: step)
         .task(id: step) {
@@ -148,7 +155,7 @@ struct ConnectionView: View {
                     serial = phone.id
                     retryAfter = .distantPast
                     message = ""
-                    step = .wireless
+                    step = .handoff
                 }.buttonStyle(.borderedProminent)
             }
         } else if message.isEmpty {
