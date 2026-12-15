@@ -8,12 +8,14 @@ struct PhoneLayout {
     static func defaultHeight(in area: CGRect) -> CGFloat { min(780, area.height - 60).rounded() }
     let video: CGSize
 
+    static func radius(for size: CGSize) -> CGFloat { max(bezel, min(size.width, size.height) * 0.085) }
+
+    /// The title bar sits on the window's top edge and reaches down over its rounded corners.
     static func controlsFrame(for phone: CGRect, in area: CGRect) -> CGRect {
-        let width = min(phone.width, 420)
-        let height: CGFloat = 34
-        let above = phone.maxY + 5
-        let y = above + height <= area.maxY ? above : min(phone.maxY, area.maxY) - height - 9
-        return CGRect(x: (phone.midX - width / 2).rounded(), y: y, width: width, height: height)
+        let overlap = radius(for: phone.size)
+        let height = TitleBar.height + overlap
+        return CGRect(x: phone.minX, y: min(phone.maxY - overlap, area.maxY - height),
+                      width: phone.width, height: height)
     }
 
     func size(in available: CGSize, longEdge: CGFloat = .infinity) -> CGSize {
@@ -64,7 +66,7 @@ struct PhoneFrame<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let radius = max(PhoneLayout.bezel, min(proxy.size.width, proxy.size.height) * 0.085)
+            let radius = PhoneLayout.radius(for: proxy.size)
             let outer = RoundedRectangle(cornerRadius: radius, style: .continuous)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,10 +133,30 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         setFrame(initial, display: false)
         let host = NSHostingView(rootView: PhoneFrame {
             DesignScaled { ConnectionView(host: self) }.background(WindowHandle())
+        }
+        .onContinuousHover { [weak self] phase in
+            if case .active(let location) = phase { self?.hover(location.y < 24) } else { self?.hover(false) }
         })
         host.sizingOptions = []
         setup = host
         contentView = host
+        showSetupBar()
+    }
+
+    private func showSetupBar() {
+        updateControls(AnyView(TitleBar(window: self)))
+    }
+
+    /// Resizes the window so the mirrored screen matches the phone's physical size.
+    func fitPhysical(inches: Double) {
+        guard let screen, let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        else { return }
+        let millimeters = CGDisplayScreenSize(id)
+        guard millimeters.height > 0 else { return }
+        let pointsPerInch = screen.frame.height / (millimeters.height / 25.4)
+        restoredFrame = nil
+        apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: inches * pointsPerInch)
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: Self.placementKey)
     }
 
     /// Mirrors the phone in this window; `onStop` runs when the session ends.
@@ -164,7 +186,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         showingSetup = true
         generation = nil
         detachControls()
-        controls.contentView = nil
+        showSetupBar()
         contentView = setup
     }
 
@@ -188,7 +210,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         phonePauseReason = nil
         title = "Relay"
         detachControls()
-        controls.contentView = nil
+        showSetupBar()
         showingSetup = true
         contentView = setup
         let stop = onStop
@@ -300,7 +322,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     func hover(_ inside: Bool) {
-        guard generation != nil else { return }
         hiding?.cancel()
         if inside {
             guard !showingControls, isVisible, !isMiniaturized else { return }

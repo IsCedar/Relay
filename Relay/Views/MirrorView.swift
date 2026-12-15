@@ -6,7 +6,6 @@ struct MirrorView: View {
     let serial: String
     let options: VideoStream.Options
     let phone: PhoneActions
-    @State private var hovering = false
     @State private var pointerAtTop = false
     @State private var screen = Screen()
     @State private var size = CGSize(width: 9, height: 20)
@@ -211,72 +210,18 @@ struct MirrorView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                trafficLight(.red, "xmark", "停止镜像") { phone.window?.close() }
-                trafficLight(.yellow, "minus", "最小化") { phone.window?.miniaturize(nil) }
-                trafficLight(.green, "plus", "适应桌面") { phone.window?.zoom(nil) }
-            }
-            .onHover { hovering = $0 }
-            Spacer(minLength: 0)
-            Button("切回手机", systemImage: "iphone") {
-                pause("已切回手机。")
-            }
-            .disabled(!panelConfirmed)
-            .labelStyle(.iconOnly)
-            .help("暂停镜像并切回手机，也可在手机上连按两下音量键")
-            Menu {
-                if options.audio {
-                    Text(audioAvailable.map { $0 ? "音频正在 Mac 播放" : "手机音频不可用" } ?? "正在连接音频…")
+        TitleBar(window: phone.window, title: phone.window?.title) { command in
+            switch command {
+            case .recent: channel?.send(Control.key(.recent))
+            case .home: channel?.send(Control.key(.home))
+            case .back: channel?.send(Control.key(.back))
+            case .bestSize:
+                Task {
+                    guard let inches = await PhoneSize.read(device: device, using: Bridge()) else { return }
+                    phone.window?.fitPhysical(inches: inches)
                 }
-                Button("复制所选文本到 Mac    ⌘C") { channel?.send(Control.copySelection) }
-                Divider()
-                Button("桌面    ⌘1") { channel?.send(Control.key(.home)) }
-                Button("最近任务    ⌘2") { channel?.send(Control.key(.recent)) }
-                Button("返回    ⌘3") { channel?.send(Control.key(.back)) }
-                Divider()
-                SettingsLink { Text("设置…") }
-                Text("中文输入和 ⌘V 会替换手机剪贴板")
-            } label: {
-                Label("手机操作", systemImage: "ellipsis.circle")
-            }
-            .disabled(!ready || channel == nil)
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .labelStyle(.iconOnly)
-            .fixedSize()
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 13)
-        .frame(height: 34)
-        .onHover { phone.window?.hover($0) }
-        .background {
-            ZStack {
-                Capsule().fill(Color(white: 0.13))
-                Capsule().strokeBorder(.white.opacity(0.18))
-                Text(phone.window?.title ?? "Relay")
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .padding(.horizontal, 78)
-                WindowHandle()
             }
         }
-        .environment(\.colorScheme, .dark)
-    }
-
-    private func trafficLight(_ color: Color, _ symbol: String, _ label: String,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Circle().fill(color)
-                .frame(width: 12, height: 12)
-                .overlay {
-                    if hovering {
-                        Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.black.opacity(0.7))
-                    }
-                }
-        }
-        .help(label)
-        .accessibilityLabel(label)
     }
 
     private func resetDisplay() {
