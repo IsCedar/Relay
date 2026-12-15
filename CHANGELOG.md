@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to Relay are recorded here. Versions follow
+[Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+
+- Drop files, folders, or photos and videos from Photos on the mirror
+  to send them to the phone's Download/Relay folder, with a progress
+  banner that can cancel the transfer or open the folder on the phone.
+  Existing files on the phone are never overwritten.
+
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- Relay opens in a single phone-shaped window that hosts guided setup,
+  connection management, the pause screen and the mirror.
+- First launch walks through enabling USB debugging, plugging in and
+  trusting the Mac, and handing control between the Mac and the phone.
+- The window resizes freely at the phone's aspect ratio. Its frame and
+  title bar appear when the pointer rests above the screen, with
+  recents, home, back, a best size that matches the phone's physical
+  size, and keep on top.
+
+### Changed
+
+- Taking control back from the phone always requires Touch ID or the
+  Mac password, including after stopping the mirror or relaunching
+  Relay.
+
+### Removed
+
+- Per-phone window placement and the separate setup window.
+
+## [0.1.0] - 2026-12-14
+
+### Added
+
+- Mirror an Android phone into a Mac window over USB or Wi-Fi.
+- Keyboard, mouse and trackpad input, phone audio on the Mac, and
+  copied text synced to the Mac clipboard.
+- The phone display stays off while the Mac is in control. Pressing a
+  volume key twice on the phone hands control back, and resuming on
+  the Mac requires the Mac password or Touch ID.
+
+[Unreleased]: https://github.com/IsCedar/Relay/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/IsCedar/Relay/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/IsCedar/Relay/releases/tag/v0.1.0
