@@ -1,7 +1,7 @@
 import Foundation
 
 enum FilePush {
-    struct Item: Sendable {
+    struct Item: Sendable, Equatable {
         let source: URL
         let remote: String
         let folder: Bool
@@ -39,8 +39,9 @@ enum FilePush {
         }
 
         /// For a file adb prints `[ 64%] <remote file>`; for a folder the leading figure covers the
-        /// whole folder: `[ 38%] <remote folder>/<file>: 64%`.
-        func fraction(_ line: String) -> Double? {
+        /// whole folder: `[ 38%] <remote folder>/<file>: 64%`. Returns the overall fraction and the
+        /// index of the item the line is about.
+        func fraction(_ line: String) -> (Double, item: Int)? {
             guard total > 0, let match = line.firstMatch(of: /^\[\s*(\d+)%\] (.+)$/),
                   let percent = Double(match.1) else { return nil }
             let path = String(match.2)
@@ -48,7 +49,7 @@ enum FilePush {
                 $0.folder ? path.hasPrefix($0.remote + "/") : path == $0.remote
             }) else { return nil }
             let done = items[..<index].reduce(0) { $0 + $1.bytes }
-            return min(1, (Double(done) + Double(items[index].bytes) * percent / 100) / Double(total))
+            return (min(1, (Double(done) + Double(items[index].bytes) * percent / 100) / Double(total)), index)
         }
 
         private static func bytes(_ url: URL, folder: Bool) -> Int64 {

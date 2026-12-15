@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct Transfer: Equatable {
-    enum Phase: Equatable { case sending, sent, openable, failed(String) }
+    enum Phase: Equatable { case sending, sent, openable, cancelled, failed(String) }
 
     let id = UUID()
     var name: String
@@ -9,12 +9,18 @@ struct Transfer: Equatable {
     /// What 打开 opens on the phone: the single dropped item, or the inbox for several.
     var remote: String
     var progress = 0.0
+    var count = 1
+    /// Items finished before `current`, the one being pushed.
+    var done = 0
+    var current: FilePush.Item?
     var phase = Phase.sending
 }
 
 struct TransferBanner: View {
     let transfer: Transfer
     let open: () -> Void
+    let cancel: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -34,22 +40,37 @@ struct TransferBanner: View {
     }
 
     private var subtitle: String {
-        if case .failed(let message) = transfer.phase { return message }
-        return "存放到 Download/Relay"
+        switch transfer.phase {
+        case .failed(let message): message
+        case .cancelled: transfer.count > 1 ? "已取消，已传 \(transfer.done)/\(transfer.count) 项" : "已取消"
+        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，存放到 Download/Relay"
+        default: "存放到 Download/Relay"
+        }
     }
 
     @ViewBuilder private var trailing: some View {
         switch transfer.phase {
         case .sending:
-            ZStack {
-                Circle().stroke(.white.opacity(0.2), lineWidth: 3)
-                Circle()
-                    .trim(from: 0, to: transfer.progress)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.2), value: transfer.progress)
+            // The stop mark inside the ring, as in Safari's downloads, shows the transfer can be cancelled.
+            Button(action: cancel) {
+                ZStack {
+                    Circle().fill(.white.opacity(hovering ? 0.25 : 0))
+                    Circle().stroke(.white.opacity(0.2), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: transfer.progress)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.linear(duration: 0.2), value: transfer.progress)
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                }
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
             }
-            .frame(width: 24, height: 24)
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .animation(.easeInOut(duration: 0.15), value: hovering)
+            .help("取消传输")
+            .accessibilityLabel("取消传输")
         case .sent:
             Image(systemName: "checkmark.circle.fill")
                 .font(.title2)
@@ -61,6 +82,10 @@ struct TransferBanner: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .transition(.opacity)
+        case .cancelled:
+            Image(systemName: "xmark.circle.fill")
+                .font(.title2)
+                .foregroundStyle(.secondary)
         case .failed:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.title2)

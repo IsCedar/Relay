@@ -19,6 +19,7 @@ struct MirrorView: View {
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
     @State private var dropTargeted = false
     @State private var transfer: Transfer?
+    @State private var transferWork: Task<Void, Error>?
 
     private static let inbox = "/sdcard/Download/Relay"
 
@@ -147,7 +148,7 @@ struct MirrorView: View {
                 .allowsHitTesting(false)
             }
             if let transfer {
-                TransferBanner(transfer: transfer) { open(transfer) }
+                TransferBanner(transfer: transfer) { open(transfer) } cancel: { transferWork?.cancel() }
                     .padding(10)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -165,22 +166,34 @@ struct MirrorView: View {
         let current = Transfer(name: single?.lastPathComponent ?? "\(files.count) 项",
                                folder: folder, remote: Self.inbox)
         transfer = current
-        Task {
+        let work = Task {
             let inbox = Self.inbox
+            let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
+            let existing = listing.split(separator: "\n").map { String($0) }
+            let (items, progress) = await Task.detached {
+                let items = FilePush.plan(files, into: inbox, existing: existing)
+                return (items, FilePush.Progress(items))
+            }.value
+            try Task.checkCancellation()
+            guard transfer?.id == current.id else { return }
+            transfer?.count = items.count
+            if let item = items.first, items.count == 1 {
+                transfer?.name = (item.remote as NSString).lastPathComponent
+                transfer?.remote = item.remote
+            }
+            for try await line in FilePush.run(items, device: device) {
+                guard let (fraction, index) = progress.fraction(line), transfer?.id == current.id else { continue }
+                transfer?.progress = fraction
+                transfer?.done = index
+                transfer?.current = items[index]
+            }
+            // The stream ends quietly rather than throwing when cancelled.
+            try Task.checkCancellation()
+        }
+        transferWork = work
+        Task {
             do {
-                let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
-                let existing = listing.split(separator: "\n").map { String($0) }
-                let (items, progress) = await Task.detached {
-                    let items = FilePush.plan(files, into: inbox, existing: existing)
-                    return (items, FilePush.Progress(items))
-                }.value
-                if let item = items.first, items.count == 1, transfer?.id == current.id {
-                    transfer?.name = (item.remote as NSString).lastPathComponent
-                    transfer?.remote = item.remote
-                }
-                for try await line in FilePush.run(items, device: device) {
-                    if let fraction = progress.fraction(line), transfer?.id == current.id { transfer?.progress = fraction }
-                }
+                try await work.value
                 guard transfer?.id == current.id else { return }
                 transfer?.progress = 1
                 transfer?.phase = .sent
@@ -188,6 +201,15 @@ struct MirrorView: View {
                 guard transfer?.id == current.id else { return }
                 transfer?.phase = .openable
                 try await Task.sleep(for: .seconds(6))
+            } catch is CancellationError {
+                guard transfer?.id == current.id else { return }
+                // adb drops a half-pushed file itself, but a folder keeps the files it finished. The
+                // folder's name was free before this transfer, so removing it cannot touch older files.
+                if let item = transfer?.current, item.folder {
+                    _ = try? await Bridge().run(["-s", device, "shell", "rm -rf " + FilePush.quoted(item.remote)])
+                }
+                transfer?.phase = .cancelled
+                try? await Task.sleep(for: .seconds(3))
             } catch {
                 guard transfer?.id == current.id else { return }
                 transfer?.phase = .failed(error.localizedDescription)
