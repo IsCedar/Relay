@@ -6,7 +6,7 @@ import SwiftUI
 }
 
 struct ConnectionView: View {
-    private enum Step { case launch, welcome, debugging, usb, handoff, touchID, wireless, manage, mirroring, idle }
+    private enum Step { case launch, welcome, debugging, usb, handoff, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
     @State private var anchor = NSView()
@@ -22,6 +22,7 @@ struct ConnectionView: View {
     @State private var pairing = false
     @State private var message = ""
     @State private var busy = false
+    @State private var connecting = false
     @State private var retryAfter = Date.distantPast
     @State private var bridge = Bridge()
 
@@ -79,15 +80,13 @@ struct ConnectionView: View {
             case .launch, .mirroring:
                 ProgressView("正在连接 \(name)…")
             case .welcome:
-                WelcomeView { step = .debugging }
+                GuideView(page: .welcome) { next(.debugging) }
             case .debugging:
-                GuideView(page: .debugging) { step = .usb }
-            case .handoff:
-                GuideView(page: .handoff) { step = .touchID }
-            case .touchID:
-                GuideView(page: .touchID) { step = .wireless }
+                GuideView(page: .debugging) { next(.usb) }
             case .usb:
-                usbSetup
+                GuideView(page: .cable) { usbSetup }
+            case .handoff:
+                GuideView(page: .handoff) { next(.wireless) }
             case .wireless, .manage:
                 connection
             }
@@ -142,12 +141,14 @@ struct ConnectionView: View {
         }
     }
 
+    private func next(_ target: Step) -> some View {
+        Button("继续") { step = target }
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+    }
+
     @ViewBuilder private var usbSetup: some View {
-        Image(systemName: "cable.connector").font(.system(size: 46)).foregroundStyle(.tint)
-        Text("连接并信任此 Mac").font(.title.bold())
-        Text("在手机的开发者选项中开启 USB 调试，用数据线连接 Mac。解锁手机并在手机上确认调试授权。")
-        Text("小米手机如无法点击，请同时开启「USB 调试（安全设置）」。")
-            .font(.callout).foregroundStyle(.secondary)
         if devices.contains(where: { $0.usb && $0.state == "device" }) {
             ForEach(devices.filter { $0.usb && $0.state == "device" }, id: \.id) { phone in
                 Button("使用 " + Device.displayName(phone.model)) {
@@ -156,46 +157,95 @@ struct ConnectionView: View {
                     retryAfter = .distantPast
                     message = ""
                     step = .handoff
-                }.buttonStyle(.borderedProminent)
+                }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
             }
         } else if message.isEmpty {
             ProgressView(devices.contains(where: { $0.state == "unauthorized" }) ? "等待手机授权…" : "等待 USB 连接…")
         }
     }
 
-    @ViewBuilder private var connection: some View {
-        Image(systemName: "iphone.gen3.radiowaves.left.and.right")
-            .font(.system(size: 42)).foregroundStyle(.tint)
-        Text(step == .wireless ? "设置无线连接" : name).font(.title.bold())
-        HStack(spacing: 24) {
-            status("USB", connected: wired)
-            status("无线调试", connected: wireless != nil)
+    private var connection: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 0)
+            MiniPhone(width: 60) { HomeScreen() }
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(step == .wireless ? "设置无线连接" : name).font(.title2.bold())
+                Text(wireless == nil
+                     ? "将手机与 Mac 连接到同一网络，并在开发者选项中开启无线调试，之后无需数据线即可镜像。"
+                     : "无线连接已就绪，可以拔掉数据线。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            card {
+                status("cable.connector", "USB", connected: wired)
+                Divider().padding(.leading, 44)
+                status("wifi", "无线调试", connected: wireless != nil)
+            }
+            if wireless == nil { wirelessHelp }
+            Spacer(minLength: 0)
+            if wired || wireless != nil {
+                Button(action: startMirror) {
+                    Text(step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+            Button("忘记此设备") { confirmForget = true }
+                .buttonStyle(.plain)
+                .font(.callout)
+                .foregroundStyle(.red.opacity(0.85))
+                .padding(.bottom, 8)
         }
-        if wireless == nil {
-            Text("将手机与 Mac 连接到同一网络，在手机开发者选项中开启无线调试。若 Mac 请求本地网络权限，请允许访问。")
-                .foregroundStyle(.secondary)
-            DisclosureGroup("连接帮助", isExpanded: $manual) {
+    }
+
+    @ViewBuilder private var wirelessHelp: some View {
+        if manual {
+            card {
                 VStack(spacing: 10) {
                     Picker("连接方式", selection: $pairing) {
                         Text("手动连接").tag(false)
                         Text("使用配对码").tag(true)
-                    }.pickerStyle(.segmented).labelsHidden()
-                        .onChange(of: pairing) { _, _ in clearFields() }
-                    TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试主页的 IP 地址和端口", text: $address)
-                    if pairing { SecureField("六位配对码", text: $code) }
-                    Button(pairing ? "配对" : "连接") { Task { await connect() } }
-                        .disabled(busy || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
-                }.padding(.top, 8)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    .onChange(of: pairing) { _, _ in clearFields() }
+                    field(TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试页面的 IP 地址和端口", text: $address))
+                    if pairing { field(SecureField("六位配对码", text: $code)) }
+                    HStack {
+                        Button("取消") { manual = false; clearFields() }
+                        Spacer()
+                        if connecting { ProgressView().controlSize(.small) }
+                        Button(pairing ? "配对" : "连接") { Task { await connect() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(connecting || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
+                    }
+                }
+                .padding(12)
             }
-        } else if step == .wireless {
-            Text("已验证 \(name) 的无线连接，可以拔掉数据线。")
+            Text("若 Mac 请求本地网络权限，请允许访问。").font(.footnote).foregroundStyle(.tertiary)
+        } else {
+            Button("没有自动连上？手动输入地址") { manual = true }
+                .buttonStyle(.link)
+                .font(.callout)
         }
-        if wired || wireless != nil {
-            Button(step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像", action: startMirror)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-        }
-        Button("忘记此设备") { confirmForget = true }.disabled(busy).buttonStyle(.link)
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func field(_ input: some View) -> some View {
+        input
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
     }
 
     private func clearFields() {
@@ -204,9 +254,16 @@ struct ConnectionView: View {
         message = ""
     }
 
-    private func status(_ name: String, connected: Bool) -> some View {
-        Label(name + (connected ? " 已连接" : " 未连接"), systemImage: "circle.fill")
-            .foregroundStyle(connected ? Color.green : Color.secondary)
+    private func status(_ icon: String, _ name: String, connected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+            Text(name)
+            Spacer()
+            Text(connected ? "已连接" : "未连接")
+                .foregroundStyle(connected ? Color.green : Color.secondary)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
     }
 
     private func refresh() async {
@@ -218,7 +275,11 @@ struct ConnectionView: View {
             try Task.checkCancellation()
             devices = Device.parse(listing)
             guard !serial.isEmpty else { message = ""; return }
-            wireless = await bridge.wirelessID(serial: serial, devices: devices)
+            let current = serial
+            let id = await bridge.wirelessID(serial: current, devices: devices)
+            // The device may have been forgotten while the lookup ran.
+            guard serial == current else { return }
+            wireless = id
             if wireless != nil { clearFields(); pairing = false; manual = false; return }
             guard !manual, !Task.isCancelled, Date() >= retryAfter else { return }
             retryAfter = Date().addingTimeInterval(15)
@@ -248,7 +309,11 @@ struct ConnectionView: View {
     }
 
     private func connect() async {
-        guard !busy else { return }
+        guard !connecting else { return }
+        connecting = true
+        defer { connecting = false }
+        // The 3-second refresh shares the adb bridge; wait for it instead of dropping the click.
+        while busy { try? await Task.sleep(for: .milliseconds(100)) }
         busy = true
         defer { busy = false }
         do {
