@@ -191,6 +191,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         guard !showingSetup else { return }
         showingSetup = true
         generation = nil
+        upright()
         contentView = setup
     }
 
@@ -209,6 +210,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         guard makeMirror != nil else { return }
         UserDefaults.standard.set(handedToPhone, forKey: Self.handoffPendingKey)
         generation = nil
+        upright()
         observation = nil
         makeMirror = nil
         phonePauseReason = nil
@@ -258,6 +260,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     private func showPrivacyScreen(macLocked: Bool) {
         generation = nil
+        upright()
         contentView?.isHidden = true
         contentView = nil
         let detail = macLocked
@@ -337,6 +340,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     private var area: CGRect { screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame }
+
+    /// Setup and pause pages are laid out for a portrait phone; the mirror refits to the video when it returns.
+    private func upright() {
+        guard layout.video.width > layout.video.height else { return }
+        let edge = PhoneLayout.longEdge(of: frame.size)
+        layout = PhoneLayout(video: CGSize(width: layout.video.height, height: layout.video.width))
+        apply(center: CGPoint(x: frame.midX, y: frame.midY), edge: edge)
+    }
 
     var pinned: Bool {
         get { level == .floating }
