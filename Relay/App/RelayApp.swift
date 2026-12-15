@@ -14,6 +14,8 @@ final class RelayDelegate: NSObject, NSApplicationDelegate {
     private var phone: PhoneWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Exports outlive a crash or forced quit; only one instance runs, so none can still be in use.
+        try? FileManager.default.removeItem(at: FilePush.exports)
         let window = PhoneWindow()
         phone = window
         window.makeKeyAndOrderFront(nil)

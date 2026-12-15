@@ -138,6 +138,21 @@ enum FilePush {
                                     + " -t vnd.android.document/directory"])
     }
 
+    /// Where items promised by apps such as Photos are exported before their push; each is removed
+    /// once pushed or abandoned.
+    static let exports = FileManager.default.temporaryDirectory.appendingPathComponent("Relay Exports")
+
+    /// Removes `url` if it is an export, with its drop's folder once that is empty. Dropped originals
+    /// are never touched.
+    static func discardExport(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        guard folder.deletingLastPathComponent().standardizedFileURL == exports.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
     /// adb joins shell arguments with spaces for the phone's shell to parse again.
     static func quoted(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
