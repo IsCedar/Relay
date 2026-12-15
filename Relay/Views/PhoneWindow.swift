@@ -74,6 +74,7 @@ struct PhoneFrame<Content: View>: View {
             let radius = PhoneLayout.radius(for: screen)
             let outer = RoundedRectangle(cornerRadius: radius + PhoneLayout.side, style: .continuous)
             ZStack(alignment: .top) {
+                ResizeHandle()
                 ZStack {
                     outer.fill(.regularMaterial)
                     outer.strokeBorder(.white.opacity(0.16), lineWidth: 1)
@@ -308,6 +309,26 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView = host
     }
 
+    /// Resizes from the frame's side or bottom border, keeping the opposite edges in place.
+    func resize(from start: CGRect, left: Bool, right: Bool, bottom: Bool, by delta: CGPoint) {
+        var proposed = start.size
+        if left { proposed.width -= delta.x }
+        if right { proposed.width += delta.x }
+        if bottom { proposed.height -= delta.y }
+        restoredFrame = nil
+        let size = layout.resize(from: start.size, to: proposed, in: area.size)
+        let x = left ? start.maxX - size.width : right ? start.minX : (start.midX - size.width / 2).rounded()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        setFrame(CGRect(x: x, y: start.maxY - size.height, width: size.width, height: size.height), display: true)
+        CATransaction.commit()
+    }
+
+    func finishResize() {
+        invalidateShadow()
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: Self.placementKey)
+    }
+
     func finishDrag() {
         setFrameOrigin(CGPoint(x: max(area.minX, min(frame.minX, area.maxX - frame.width)),
                                y: max(area.minY, min(frame.minY, area.maxY - frame.height))))
@@ -374,6 +395,53 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     func pauseForPhone(_ reason: String) {
         window?.pauseForPhone(reason)
     }
+}
+
+/// The side and bottom borders resize the window. The system's own resize band is only a few
+/// points wide, and over the transparent border it lets clicks fall through to the desktop.
+private struct ResizeHandle: NSViewRepresentable {
+    final class Handle: NSView {
+        private var start: (mouse: CGPoint, frame: CGRect, left: Bool, right: Bool, bottom: Bool)?
+
+        override var isFlipped: Bool { false }
+
+        override func viewDidMoveToWindow() {
+            wantsLayer = true
+            // Nearly clear pixels still belong to the window, so the border catches the pointer.
+            layer?.backgroundColor = NSColor.black.withAlphaComponent(0.01).cgColor
+        }
+
+        override func resetCursorRects() {
+            let side = PhoneLayout.side
+            addCursorRect(CGRect(x: 0, y: side, width: side, height: bounds.height - side), cursor: .resizeLeftRight)
+            addCursorRect(CGRect(x: bounds.width - side, y: side, width: side, height: bounds.height - side),
+                          cursor: .resizeLeftRight)
+            addCursorRect(CGRect(x: 0, y: 0, width: bounds.width, height: side), cursor: .resizeUpDown)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let phone = window as? PhoneWindow else { return }
+            let point = convert(event.locationInWindow, from: nil)
+            let side = PhoneLayout.side
+            start = (NSEvent.mouseLocation, phone.frame,
+                     point.x < side, point.x > bounds.width - side, point.y < side)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let start, let phone = window as? PhoneWindow else { return }
+            let mouse = NSEvent.mouseLocation
+            phone.resize(from: start.frame, left: start.left, right: start.right, bottom: start.bottom,
+                         by: CGPoint(x: mouse.x - start.mouse.x, y: mouse.y - start.mouse.y))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if start != nil { (window as? PhoneWindow)?.finishResize() }
+            start = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) {}
 }
 
 struct WindowHandle: NSViewRepresentable {

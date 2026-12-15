@@ -273,6 +273,9 @@ private struct Display: NSViewRepresentable {
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
         screen.layer.videoGravity = .resizeAspect
+        // A hosted layer keeps Core Animation's implicit actions, so every resize step would animate
+        // the video's frame behind the window's and flicker.
+        screen.layer.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull()]
         view.layer = screen.layer
         view.wantsLayer = true
         return view
