@@ -7,10 +7,10 @@ import SwiftUI
 }
 
 struct ConnectionView: View {
+    let host: PhoneWindow
     private enum Step { case launch, welcome, debugging, usb, handoff, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
-    @State private var anchor = NSView()
     @State private var manual = false
     @State private var confirmForget = false
     @AppStorage("mirror.autoConnect") private var autoConnect = true
@@ -31,7 +31,7 @@ struct ConnectionView: View {
 
     @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
-    @State private var mirror: PhoneWindow?
+    @State private var session = false
 
     private var wired: Bool {
         devices.contains { $0.usb && $0.id == serial && $0.state == "device" }
@@ -40,14 +40,13 @@ struct ConnectionView: View {
     private var name: String { Device.displayName(model) }
 
     private func startMirror() {
-        guard let host = anchor.window else { return }
-        if let mirror {
-            reveal(mirror, from: host)
+        if session {
+            reveal()
             return
         }
         guard !serial.isEmpty, !verifying else { return }
         let device = wired ? serial : (wireless ?? serial)
-        guard handoffPending else { open(device, from: host); return }
+        guard handoffPending else { open(device); return }
         verifying = true
         Task {
             defer { verifying = false }
@@ -62,47 +61,44 @@ struct ConnectionView: View {
                 }
             }
             handoffPending = false
-            if mirror == nil { open(device, from: host) }
+            if !session { open(device) }
         }
     }
 
-    private func open(_ device: String, from host: NSWindow) {
+    private func open(_ device: String) {
         clearFields()
         pairing = false
         manual = false
-        let window = PhoneWindow(connection: host, device: device, serial: serial, model: model,
-                                 options: .init(audio: audio, clipboard: clipboard)) {
-            if let frame = mirror?.frame { (host as? SetupWindow)?.center(on: frame) }
-            mirror = nil
+        session = true
+        step = .mirroring
+        host.start(device: device, serial: serial, model: model,
+                   options: .init(audio: audio, clipboard: clipboard)) {
+            session = false
             step = .idle
         }
-        mirror = window
-        step = .mirroring
-        host.orderOut(nil)
-        window.present()
     }
 
-    private func reveal(_ mirror: PhoneWindow, from host: NSWindow) {
+    private func reveal() {
         step = .mirroring
-        host.orderOut(nil)
-        bringForward(mirror)
+        host.showSession()
+        bringForward()
     }
 
-    private func bringForward(_ window: NSWindow) {
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+    private func bringForward() {
+        if host.isMiniaturized { host.deminiaturize(nil) }
+        host.makeKeyAndOrderFront(nil)
     }
 
     private func reopen(_ request: ReopenRequest) {
-        guard let host = anchor.window, !request.handled else { return }
+        guard !request.handled else { return }
         request.handled = true
-        if let mirror {
-            reveal(mirror, from: host)
+        if session {
+            reveal()
         } else if step == .idle && autoConnect && !serial.isEmpty {
             startMirror()
         } else {
             if step == .idle { step = serial.isEmpty ? .welcome : .manage }
-            bringForward(host)
+            bringForward()
         }
     }
 
@@ -131,17 +127,11 @@ struct ConnectionView: View {
         .multilineTextAlignment(.center)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(WindowAnchor(view: anchor))
         .animation(.easeInOut(duration: 0.2), value: step)
         .task(id: step) {
             if step == .launch {
                 if serial.isEmpty { step = .welcome; return }
                 guard autoConnect else { step = .manage; return }
-                while anchor.window == nil {
-                    if Task.isCancelled { return }
-                    try? await Task.sleep(for: .milliseconds(25))
-                }
-                guard !Task.isCancelled else { return }
                 startMirror()
                 return
             }
@@ -155,21 +145,19 @@ struct ConnectionView: View {
             if let request = note.object as? ReopenRequest { reopen(request) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .manageConnection)) { _ in
-            guard let host = anchor.window else { return }
-            if let mirror, mirror.handedToPhone {
-                // Closing would let a fresh session start without the Mac owner's authentication.
-                (host as? SetupWindow)?.center(on: mirror.frame)
-                mirror.orderOut(nil)
+            if session && host.handedToPhone {
+                // Ending the session would let a fresh one start without the Mac owner's authentication.
+                host.showSetup()
             } else {
-                mirror?.close()
+                host.endSession()
             }
             step = serial.isEmpty ? .usb : .manage
-            bringForward(host)
+            bringForward()
         }
         .alert("忘记 \(name)？", isPresented: $confirmForget) {
             Button("取消", role: .cancel) {}
             Button("忘记", role: .destructive) {
-                mirror?.close()
+                host.endSession()
                 handoffPending = false
                 serial = ""
                 model = ""
@@ -229,9 +217,9 @@ struct ConnectionView: View {
             }
             if wireless == nil { wirelessHelp }
             Spacer(minLength: 0)
-            if wired || wireless != nil || mirror != nil {
+            if wired || wireless != nil || session {
                 Button(action: startMirror) {
-                    Text(mirror != nil ? "返回" : step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
+                    Text(session ? "返回" : step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
@@ -382,10 +370,4 @@ private extension String {
     var wholeMatchOfDigits: Bool {
         utf8.count == 6 && utf8.allSatisfy { (48...57).contains($0) }
     }
-}
-
-private struct WindowAnchor: NSViewRepresentable {
-    let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ view: NSView, context: Context) {}
 }

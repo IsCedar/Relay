@@ -5,6 +5,8 @@ import LocalAuthenticationEmbeddedUI
 
 struct PhoneLayout {
     static let bezel: CGFloat = 6
+    /// Phone window height until the user resizes one.
+    static func defaultHeight(in area: CGRect) -> CGFloat { min(780, area.height - 60).rounded() }
     let video: CGSize
 
     static func controlsFrame(for phone: CGRect, in area: CGRect) -> CGRect {
@@ -28,7 +30,7 @@ struct PhoneLayout {
         let widthDriven = abs(proposed.width - current.width) >= abs(proposed.height - current.height)
         let scale = widthDriven ? (proposed.width - 2 * Self.bezel) / video.width
             : (proposed.height - 2 * Self.bezel) / video.height
-        let minimum = 228 / min(video.width, video.height)
+        let minimum = 1 / min(video.width, video.height)
         return size(in: available, longEdge: max(minimum, scale) * max(video.width, video.height))
     }
 
@@ -37,6 +39,23 @@ struct PhoneLayout {
         return CGRect(x: max(area.minX, min(area.maxX - size.width, (center.x - size.width / 2).rounded())),
                       y: max(area.minY, min(area.maxY - size.height, (center.y - size.height / 2).rounded())),
                       width: size.width, height: size.height)
+    }
+}
+
+/// Lays content out at a fixed design width and scales it to the window,
+/// so text and controls grow and shrink with the phone window.
+struct DesignScaled<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let design: CGFloat = 340
+            let scale = max(0.01, proxy.size.width / design)
+            content
+                .frame(width: design, height: proxy.size.height / scale)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
     }
 }
 
@@ -74,57 +93,117 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
-    private let placementKey: String
+    private static let placementKey = "phone.frame"
     private let controls = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
     private var hiding: Task<Void, Never>?
     private var showingControls = false
+    private var setup: NSView?
+    private var showingSetup = true
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
-    init(connection: NSWindow?, device: String, serial: String, model: String,
-         options: VideoStream.Options, onStop: @escaping () -> Void) {
-        self.onStop = onStop
-        placementKey = "phone.frame." + serial
-        let saved = UserDefaults.standard.string(forKey: placementKey).map(NSRectFromString) ?? .zero
-        // Open exactly where the setup window was, so the two read as one window.
-        let display = connection?.screen ?? NSScreen.screens.first { !$0.frame.intersection(saved).isEmpty } ?? NSScreen.main
+    /// The app's only window: it shows onboarding and connection setup, and mirrors the phone
+    /// in the same frame, so its size is chosen once for both.
+    init() {
+        let saved = UserDefaults.standard.string(forKey: Self.placementKey).map(NSRectFromString) ?? .zero
+        let display = NSScreen.screens.first { !$0.frame.intersection(saved).isEmpty } ?? NSScreen.main
         let area = display?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
-        let anchor = connection?.frame ?? (saved.isEmpty ? area : saved)
-        let center = CGPoint(x: anchor.midX, y: anchor.midY)
-        let edge = saved.isEmpty ? 800 : max(saved.width, saved.height) - 2 * PhoneLayout.bezel
-        let initial = layout.frame(centeredAt: center, in: area, longEdge: edge)
+        let border = 2 * PhoneLayout.bezel
+        if !saved.isEmpty {
+            layout = PhoneLayout(video: CGSize(width: saved.width - border, height: saved.height - border))
+        }
+        let anchor = saved.isEmpty ? area : saved
+        let edge = (saved.isEmpty ? PhoneLayout.defaultHeight(in: area) : max(saved.width, saved.height)) - border
+        let initial = layout.frame(centeredAt: CGPoint(x: anchor.midX, y: anchor.midY), in: area, longEdge: edge)
         super.init(contentRect: initial, styleMask: [.borderless, .resizable, .miniaturizable, .closable],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        title = Device.displayName(model)
+        title = "Relay"
         controls.isReleasedWhenClosed = false
         controls.backgroundColor = .clear
         controls.isOpaque = false
         controls.hasShadow = true
         controls.hidesOnDeactivate = false
         delegate = self
+        setFrame(initial, display: false)
+        let host = NSHostingView(rootView: PhoneFrame {
+            DesignScaled { ConnectionView(host: self) }.background(WindowHandle())
+        })
+        host.sizingOptions = []
+        setup = host
+        contentView = host
+    }
+
+    /// Mirrors the phone in this window; `onStop` runs when the session ends.
+    func start(device: String, serial: String, model: String, options: VideoStream.Options,
+               onStop: @escaping () -> Void) {
+        self.onStop = onStop
+        title = Device.displayName(model)
         makeMirror = { [weak self] in
             MirrorView(device: device, serial: serial, options: options, phone: PhoneActions(window: self))
         }
-        setFrame(initial, display: false)
+        showingSetup = false
         privacy.recheck()
         observation = privacy.$paused.removeDuplicates().sink { [weak self] paused in
-            guard let self else { return }
+            guard let self, !showingSetup else { return }
             if paused || phonePauseReason != nil {
                 showPrivacyScreen(macLocked: paused)
             } else {
                 showMirror()
             }
         }
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Shows the setup pages while a paused session waits behind them.
+    func showSetup() {
+        guard !showingSetup else { return }
+        showingSetup = true
+        generation = nil
+        authContext?.invalidate()
+        authContext = nil
+        detachControls()
+        controls.contentView = nil
+        contentView = setup
+    }
+
+    /// Returns from the setup pages to the waiting session.
+    func showSession() {
+        guard makeMirror != nil, showingSetup else { return }
+        showingSetup = false
+        if privacy.paused || phonePauseReason != nil {
+            showPrivacyScreen(macLocked: privacy.paused)
+        } else {
+            showMirror()
+        }
+    }
+
+    func endSession() {
+        guard makeMirror != nil else { return }
+        UserDefaults.standard.set(handedToPhone, forKey: Self.handoffPendingKey)
+        authContext?.invalidate()
+        authContext = nil
+        generation = nil
+        observation = nil
+        makeMirror = nil
+        phonePauseReason = nil
+        title = "Relay"
+        detachControls()
+        controls.contentView = nil
+        showingSetup = true
+        contentView = setup
+        let stop = onStop
+        onStop = nil
+        stop?()
     }
 
     private func showMirror() {
-        guard let makeMirror, generation == nil, phonePauseReason == nil else { return }
+        guard let makeMirror, !showingSetup, generation == nil, phonePauseReason == nil else { return }
         generation = UUID()
         let host = NSHostingView(rootView: makeMirror())
         host.sizingOptions = []
@@ -180,7 +259,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         let detail = macLocked
             ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复镜像。" : "请先解锁 Mac。")
             : (phonePauseReason ?? "") + "验证 Mac 的指纹或密码即可继续镜像。"
-        let host = NSHostingView(rootView: PhoneFrame {
+        let host = NSHostingView(rootView: PhoneFrame { DesignScaled {
             GuideLayout(title: macLocked ? "镜像已暂停" : "正在手机上使用", detail: detail) {
                 HStack(alignment: .bottom, spacing: 18) {
                     Laptop(width: 110) {
@@ -228,6 +307,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
                 }
             }
             .padding(24)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WindowHandle())
         })
@@ -302,10 +382,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     func windowWillMiniaturize(_ notification: Notification) { detachControls() }
 
-    func present() {
-        makeKeyAndOrderFront(nil)
-    }
-
     private var area: CGRect { screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame }
 
     func fit(video: CGSize) {
@@ -336,20 +412,17 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         return layout.resize(from: frame.size, to: proposed, in: area.size)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        UserDefaults.standard.set(handedToPhone, forKey: Self.handoffPendingKey)
-        authContext?.invalidate()
-        authContext = nil
-        generation = nil
-        observation = nil
-        makeMirror = nil
-        UserDefaults.standard.set(NSStringFromRect(frame), forKey: placementKey)
-        detachControls()
-        controls.contentView = nil
-        contentView = nil
-        onStop?()
-        onStop = nil
+    func windowDidEndLiveResize(_ notification: Notification) {
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: Self.placementKey)
     }
+
+    func windowWillClose(_ notification: Notification) {
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: Self.placementKey)
+        endSession()
+    }
+
+    // A borderless window has no close button for the standard Close command to press.
+    override func performClose(_ sender: Any?) { close() }
 }
 
 @MainActor struct PhoneActions {
