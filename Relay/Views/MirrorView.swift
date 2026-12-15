@@ -18,8 +18,7 @@ struct MirrorView: View {
     @State private var attempt = 0
     @State private var installed = FileManager.default.fileExists(atPath: VideoStream.server.path)
     @State private var dropTargeted = false
-    @State private var transferring = false
-    @State private var transferNote: (text: String, icon: String)?
+    @State private var transfer: Transfer?
 
     private static let inbox = "/sdcard/Download/Relay"
 
@@ -134,53 +133,68 @@ struct MirrorView: View {
         }
     }
 
-    @ViewBuilder private var transferOverlay: some View {
-        if dropTargeted {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(.white.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    Label("松开以传到手机 Download/Relay", systemImage: "square.and.arrow.down")
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .padding()
+    private var transferOverlay: some View {
+        ZStack(alignment: .top) {
+            if dropTargeted {
+                ZStack {
+                    Color.black.opacity(0.6)
+                    VStack(spacing: 10) {
+                        Image(systemName: "square.and.arrow.down").font(.system(size: 34))
+                        Text("松开即可传输到手机").font(.headline)
+                        Text("文件存放在 Download/Relay").font(.callout).foregroundStyle(.secondary)
+                    }
                 }
-                .padding(8)
                 .allowsHitTesting(false)
-        } else if let transferNote {
-            VStack {
-                Spacer()
-                Label(transferNote.text, systemImage: transferNote.icon)
-                    .font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 24)
             }
-            .allowsHitTesting(false)
+            if let transfer {
+                TransferBanner(transfer: transfer) { open(transfer) }
+                    .padding(10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.easeInOut(duration: 0.25), value: dropTargeted)
+        .animation(.easeInOut(duration: 0.3), value: transfer?.id)
     }
 
     // `adb push` overwrites a file of the same name already in the inbox.
     private func send(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL)
-        guard !files.isEmpty, !transferring else { return false }
-        transferring = true
-        let name = files.count == 1 ? files[0].lastPathComponent : "\(files.count) 项"
-        transferNote = ("正在传输 \(name)…", "arrow.up.circle")
+        guard !files.isEmpty, transfer?.phase != .sending else { return false }
+        let single = files.count == 1 ? files[0] : nil
+        let folder = single.map { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true } ?? true
+        let current = Transfer(name: single?.lastPathComponent ?? "\(files.count) 项",
+                               folder: folder,
+                               remote: single.map { Self.inbox + "/" + $0.lastPathComponent } ?? Self.inbox)
+        transfer = current
         Task {
-            let bridge = Bridge()
+            let inbox = Self.inbox
+            let plan = await Task.detached { FilePush.Progress(files, into: inbox) }.value
             do {
-                _ = try await bridge.run(["-s", device, "shell", "mkdir", "-p", Self.inbox])
-                _ = try await bridge.run(["-s", device, "push"] + files.map(\.path) + [Self.inbox + "/"], timeout: nil)
-                transferNote = ("已传到 Download/Relay", "checkmark.circle")
+                _ = try await Bridge().run(["-s", device, "shell", "mkdir", "-p", inbox])
+                for try await line in FilePush.run(files.map(\.path), to: inbox, device: device) {
+                    if let fraction = plan.fraction(line), transfer?.id == current.id { transfer?.progress = fraction }
+                }
+                guard transfer?.id == current.id else { return }
+                transfer?.progress = 1
+                transfer?.phase = .sent
+                try await Task.sleep(for: .seconds(2))
+                guard transfer?.id == current.id else { return }
+                transfer?.phase = .openable
+                try await Task.sleep(for: .seconds(6))
             } catch {
-                transferNote = (error.localizedDescription, "exclamationmark.triangle")
+                guard transfer?.id == current.id else { return }
+                transfer?.phase = .failed(error.localizedDescription)
+                try? await Task.sleep(for: .seconds(4))
             }
-            transferring = false
-            try? await Task.sleep(for: .seconds(3))
-            if !transferring { transferNote = nil }
+            if transfer?.id == current.id { transfer = nil }
         }
         return true
+    }
+
+    private func open(_ item: Transfer) {
+        transfer = nil
+        Task { try? await FilePush.open(item.remote, folder: item.folder, device: device) }
     }
 
     private var panelConfirmed: Bool { lastConfirmation != nil }
