@@ -1,17 +1,41 @@
 import Foundation
 
 enum FilePush {
-    /// Overall progress of one `adb push` of several items, from the per-item progress lines adb prints.
-    struct Progress {
-        private var items: [(remote: String, bytes: Int64, folder: Bool)] = []
-        private var total: Int64 = 0
+    struct Item: Sendable {
+        let source: URL
+        let remote: String
+        let folder: Bool
+    }
 
-        init(_ urls: [URL], into target: String) {
-            for url in urls {
-                let folder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-                items.append((target + "/" + url.lastPathComponent, Self.bytes(url, folder: folder), folder))
+    /// Gives each source a name in `target` that clashes neither with `existing` nor with an earlier
+    /// source, numbering it the way Finder does: `photo.png`, `photo (1).png`, `photo (2).png`.
+    /// Shared storage on Android ignores case, so names are compared case-insensitively.
+    static func plan(_ sources: [URL], into target: String, existing: [String]) -> [Item] {
+        var taken = Set(existing.map { $0.lowercased() })
+        return sources.map { source in
+            let folder = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let name = source.lastPathComponent as NSString
+            let stem = folder ? name as String : name.deletingPathExtension
+            let suffix = folder || name.pathExtension.isEmpty ? "" : "." + name.pathExtension
+            var candidate = name as String
+            var number = 1
+            while taken.contains(candidate.lowercased()) {
+                candidate = "\(stem) (\(number))\(suffix)"
+                number += 1
             }
-            total = items.reduce(0) { $0 + $1.bytes }
+            taken.insert(candidate.lowercased())
+            return Item(source: source, remote: target + "/" + candidate, folder: folder)
+        }
+    }
+
+    /// Overall progress of pushing several items, from the per-item progress lines adb prints.
+    struct Progress: Sendable {
+        private let items: [(remote: String, bytes: Int64, folder: Bool)]
+        private let total: Int64
+
+        init(_ items: [Item]) {
+            self.items = items.map { ($0.remote, Self.bytes($0.source, folder: $0.folder), $0.folder) }
+            total = self.items.reduce(0) { $0 + $1.bytes }
         }
 
         /// For a file adb prints `[ 64%] <remote file>`; for a folder the leading figure covers the
@@ -38,51 +62,82 @@ enum FilePush {
         }
     }
 
-    /// Pushes `sources` into the `target` folder and yields adb's output line by line.
-    static func run(_ sources: [String], to target: String, device: String) -> AsyncThrowingStream<String, Error> {
+    /// Pushes each item to its remote path in turn and yields adb's output line by line. One push per
+    /// item, because a single `adb push` into a folder cannot rename what it copies.
+    static func run(_ items: [Item], device: String) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
+            let running = Running()
+            continuation.onTermination = { _ in running.stop() }
             DispatchQueue.global().async {
                 do {
-                    // adb only prints progress when its output is a terminal.
-                    var primary: Int32 = 0, replica: Int32 = 0
-                    guard openpty(&primary, &replica, nil, nil, nil) == 0 else {
-                        throw Bridge.Failure("无法开始传输。")
-                    }
-                    let reader = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
-                    let writer = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
-                    let task = try Bridge.process(["-s", device, "push"] + sources + [target + "/"])
-                    task.environment = ProcessInfo.processInfo.environment.merging(["TERM": "xterm"]) { $1 }
-                    task.standardInput = FileHandle.nullDevice
-                    task.standardOutput = writer
-                    task.standardError = writer
-                    continuation.onTermination = { _ in if task.isRunning { task.terminate() } }
-                    try task.run()
-                    try writer.close()
-                    var pending = ""
-                    var last = ""
-                    var buffer = [UInt8](repeating: 0, count: 4096)
-                    // Unlike FileHandle.read(upToCount:), read(2) returns each progress line as it
-                    // arrives. It fails with EIO once adb exits and closes its end of the terminal.
-                    while case let count = read(reader.fileDescriptor, &buffer, buffer.count), count > 0 {
-                        pending += String(decoding: buffer[..<count], as: UTF8.self)
-                        var lines = pending.components(separatedBy: CharacterSet(charactersIn: "\r\n"))
-                        pending = lines.removeLast()
-                        for line in lines {
-                            let text = line.replacingOccurrences(of: "\u{1B}[K", with: "")
-                                .trimmingCharacters(in: .whitespaces)
-                            guard !text.isEmpty else { continue }
-                            last = text
-                            continuation.yield(text)
-                        }
-                    }
-                    task.waitUntilExit()
-                    guard task.terminationStatus == 0 else {
-                        throw Bridge.Failure(last.isEmpty ? "传输已中断。" : last)
+                    for item in items {
+                        try push(item, device: device, running: running) { continuation.yield($0) }
                     }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
                 }
+            }
+        }
+    }
+
+    private static func push(_ item: Item, device: String, running: Running,
+                             output: (String) -> Void) throws {
+        // adb only prints progress when its output is a terminal.
+        var primary: Int32 = 0, replica: Int32 = 0
+        guard openpty(&primary, &replica, nil, nil, nil) == 0 else {
+            throw Bridge.Failure("无法开始传输。")
+        }
+        let reader = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
+        let writer = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
+        let task = try Bridge.process(["-s", device, "push", item.source.path, item.remote])
+        task.environment = ProcessInfo.processInfo.environment.merging(["TERM": "xterm"]) { $1 }
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = writer
+        task.standardError = writer
+        try running.start(task)
+        try writer.close()
+        var pending = ""
+        var last = ""
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        // Unlike FileHandle.read(upToCount:), read(2) returns each progress line as it arrives. It
+        // fails with EIO once adb exits and closes its end of the terminal.
+        while case let count = read(reader.fileDescriptor, &buffer, buffer.count), count > 0 {
+            pending += String(decoding: buffer[..<count], as: UTF8.self)
+            var lines = pending.components(separatedBy: CharacterSet(charactersIn: "\r\n"))
+            pending = lines.removeLast()
+            for line in lines {
+                let text = line.replacingOccurrences(of: "\u{1B}[K", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty else { continue }
+                last = text
+                output(text)
+            }
+        }
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else {
+            throw Bridge.Failure(last.isEmpty ? "传输已中断。" : last)
+        }
+    }
+
+    /// The adb process of the item being pushed, so ending the stream can stop it.
+    private final class Running: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: Process?
+        private var stopped = false
+
+        func start(_ task: Process) throws {
+            try lock.withLock {
+                guard !stopped else { throw CancellationError() }
+                self.task = task
+                try task.run()
+            }
+        }
+
+        func stop() {
+            lock.withLock {
+                stopped = true
+                if task?.isRunning == true { task?.terminate() }
             }
         }
     }

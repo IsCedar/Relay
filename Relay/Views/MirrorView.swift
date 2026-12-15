@@ -157,23 +157,29 @@ struct MirrorView: View {
         .animation(.easeInOut(duration: 0.3), value: transfer?.id)
     }
 
-    // `adb push` overwrites a file of the same name already in the inbox.
     private func send(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL)
         guard !files.isEmpty, transfer?.phase != .sending else { return false }
         let single = files.count == 1 ? files[0] : nil
         let folder = single.map { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true } ?? true
         let current = Transfer(name: single?.lastPathComponent ?? "\(files.count) 项",
-                               folder: folder,
-                               remote: single.map { Self.inbox + "/" + $0.lastPathComponent } ?? Self.inbox)
+                               folder: folder, remote: Self.inbox)
         transfer = current
         Task {
             let inbox = Self.inbox
-            let plan = await Task.detached { FilePush.Progress(files, into: inbox) }.value
             do {
-                _ = try await Bridge().run(["-s", device, "shell", "mkdir", "-p", inbox])
-                for try await line in FilePush.run(files.map(\.path), to: inbox, device: device) {
-                    if let fraction = plan.fraction(line), transfer?.id == current.id { transfer?.progress = fraction }
+                let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
+                let existing = listing.split(separator: "\n").map { String($0) }
+                let (items, progress) = await Task.detached {
+                    let items = FilePush.plan(files, into: inbox, existing: existing)
+                    return (items, FilePush.Progress(items))
+                }.value
+                if let item = items.first, items.count == 1, transfer?.id == current.id {
+                    transfer?.name = (item.remote as NSString).lastPathComponent
+                    transfer?.remote = item.remote
+                }
+                for try await line in FilePush.run(items, device: device) {
+                    if let fraction = progress.fraction(line), transfer?.id == current.id { transfer?.progress = fraction }
                 }
                 guard transfer?.id == current.id else { return }
                 transfer?.progress = 1

@@ -4,10 +4,10 @@ struct Transfer: Equatable {
     enum Phase: Equatable { case sending, sent, openable, failed(String) }
 
     let id = UUID()
-    let name: String
+    var name: String
     let folder: Bool
     /// What 打开 opens on the phone: the single dropped item, or the inbox for several.
-    let remote: String
+    var remote: String
     var progress = 0.0
     var phase = Phase.sending
 }
