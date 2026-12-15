@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import LocalAuthentication
-import LocalAuthenticationEmbeddedUI
 
 struct PhoneLayout {
     static let bezel: CGFloat = 6
@@ -89,7 +88,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var makeMirror: (() -> MirrorView)?
     fileprivate private(set) var generation: UUID?
     private var phonePauseReason: String?
-    private var authContext: LAContext?
     private var onStop: (() -> Void)?
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
@@ -165,8 +163,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         guard !showingSetup else { return }
         showingSetup = true
         generation = nil
-        authContext?.invalidate()
-        authContext = nil
         detachControls()
         controls.contentView = nil
         contentView = setup
@@ -186,8 +182,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     func endSession() {
         guard makeMirror != nil else { return }
         UserDefaults.standard.set(handedToPhone, forKey: Self.handoffPendingKey)
-        authContext?.invalidate()
-        authContext = nil
         generation = nil
         observation = nil
         makeMirror = nil
@@ -225,14 +219,12 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     // The phone stays unlocked while handed back, so taking it over again needs the Mac owner.
-    private func authenticate(_ context: LAContext, policy: LAPolicy) {
-        context.evaluatePolicy(policy, localizedReason: "在 Mac 上继续使用手机") { success, _ in
+    private func authenticate() {
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机") { success, _ in
             Task { @MainActor [weak self] in
                 guard success, let self, self.phonePauseReason != nil, self.makeMirror != nil else { return }
                 self.privacy.recheck()
                 guard !self.privacy.paused else { return }
-                self.authContext?.invalidate()
-                self.authContext = nil
                 self.phonePauseReason = nil
                 UserDefaults.standard.set(false, forKey: Self.handoffPendingKey)
                 self.showMirror()
@@ -246,16 +238,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         detachControls()
         controls.contentView = nil
         contentView = nil
-        authContext?.invalidate()
-        authContext = nil
-        if !macLocked {
-            let context = LAContext()
-            var error: NSError?
-            if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
-                authContext = context
-            }
-        }
-        let biometric = authContext
         let detail = macLocked
             ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复镜像。" : "请先解锁 Mac。")
             : (phonePauseReason ?? "") + "验证 Mac 的指纹或密码即可继续镜像。"
@@ -273,22 +255,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
                 }
             } footer: {
                 VStack(spacing: 14) {
-                    if let biometric {
-                        HStack(spacing: 10) {
-                            TouchIDView(context: biometric).frame(width: 44, height: 44)
-                            Text("用 Touch ID 回到 Mac")
-                        }
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    }
                     Button { [weak self] in
                         if macLocked {
                             self?.privacy.recheck()
                         } else {
-                            self?.authenticate(LAContext(), policy: .deviceOwnerAuthentication)
+                            self?.authenticate()
                         }
                     } label: {
-                        Text(macLocked ? "重新检查" : biometric == nil ? "继续镜像" : "使用密码")
+                        Text(macLocked ? "重新检查" : "使用 Touch ID 或 Mac 密码")
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
@@ -313,8 +287,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         })
         host.sizingOptions = []
         contentView = host
-        // The embedded view must exist before evaluation, or the system shows its own sheet.
-        if let biometric { authenticate(biometric, policy: .deviceOwnerAuthenticationWithBiometrics) }
     }
 
     func updateControls(_ view: AnyView) {
@@ -443,12 +415,6 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     func pauseForPhone(_ reason: String) {
         window?.pauseForPhone(reason)
     }
-}
-
-private struct TouchIDView: NSViewRepresentable {
-    let context: LAContext
-    func makeNSView(context: Context) -> LAAuthenticationView { LAAuthenticationView(context: self.context) }
-    func updateNSView(_ view: LAAuthenticationView, context: Context) {}
 }
 
 struct WindowHandle: NSViewRepresentable {

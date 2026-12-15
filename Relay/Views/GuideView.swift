@@ -33,7 +33,7 @@ struct GuideView<Footer: View>: View {
                        title: step.onMac ? "连按两下音量键切回手机" : "用 Touch ID 回到 Mac",
                        detail: step.onMac
                            ? "镜像时手机屏幕关闭但保持解锁。在手机上快速连按两下音量键，即可切回手机使用。"
-                           : "切回手机后，在 Relay 窗口中验证 Mac 的指纹或密码，即可回到 Mac 继续镜像。",
+                           : "切回手机后，在 Relay 中点按「使用 Touch ID 或 Mac 密码」，验证后即可回到 Mac 继续镜像。",
                        note: "按电源键会锁定手机并结束镜像。")
             }
         }
