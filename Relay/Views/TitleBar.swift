@@ -28,6 +28,7 @@ struct TitleBar: View {
     let window: PhoneWindow?
     var perform: ((PhoneCommand) -> Void)?
     @State private var hovering = false
+    @AppStorage(PhoneWindow.pinnedKey) private var pinned = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -68,6 +69,9 @@ struct TitleBar: View {
             ForEach([PhoneCommand.bestSize, .back], id: \.self) { command in
                 Button(command.label, systemImage: command.symbol) { perform?(command) }
             }
+            Divider()
+            // Menu items do not run view modifiers such as onChange, so the setter applies the level itself.
+            Toggle("置顶窗口", isOn: Binding(get: { pinned }, set: { window?.pinned = $0 }))
         } label: {
             Label("手机操作", systemImage: "ellipsis.circle")
         }

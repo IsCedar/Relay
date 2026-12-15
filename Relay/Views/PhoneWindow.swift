@@ -113,6 +113,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     private var layout = PhoneLayout(video: CGSize(width: 9, height: 20))
     private var restoredFrame: CGRect?
     private static let placementKey = "phone.frame"
+    static let pinnedKey = "window.pinned"
     private var setup: NSView?
     private var showingSetup = true
 
@@ -141,6 +142,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         backgroundColor = .clear
         hasShadow = true
         title = "Relay"
+        level = UserDefaults.standard.bool(forKey: Self.pinnedKey) ? .floating : .normal
         delegate = self
         setFrame(initial, display: false)
         let host = NSHostingView(rootView: PhoneFrame(bar: TitleBar(window: self)) {
@@ -335,6 +337,14 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
     }
 
     private var area: CGRect { screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame }
+
+    var pinned: Bool {
+        get { level == .floating }
+        set {
+            level = newValue ? .floating : .normal
+            UserDefaults.standard.set(newValue, forKey: Self.pinnedKey)
+        }
+    }
 
     func fit(video: CGSize) {
         guard layout.video != video else { return }
