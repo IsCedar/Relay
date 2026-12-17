@@ -381,7 +381,11 @@ struct MirrorView: View {
         // Cleared before the removal below can suspend, so a cancel then keeps the finished file.
         transfer?.current = nil
         transfer?.received.append(local)
-        _ = try? await Bridge().run(["-s", device, "shell", "rm -f " + FilePush.quoted(remote)])
+        let keep = UserDefaults.standard.object(forKey: FilePush.removeKey) as? Bool == false
+        // A file of the same name already kept was received earlier, so replacing it loses nothing.
+        let command = keep ? "mkdir -p \(FilePush.quoted(FilePush.sent)) && mv -f \(FilePush.quoted(remote)) \(FilePush.quoted(FilePush.sent))"
+                           : "rm -f " + FilePush.quoted(remote)
+        _ = try? await Bridge().run(["-s", device, "shell", command])
         receiving.remove(name)
         transfer?.done += 1
         transfer?.finishedBytes += bytes
@@ -568,6 +572,7 @@ private struct Display: NSViewRepresentable {
     let video: CGSize
     let dropping: (Bool) -> Void
     let drop: (NSPasteboard) -> Bool
+    @AppStorage("control.rightClickPresses") private var rightClickPresses = false
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
@@ -587,6 +592,7 @@ private struct Display: NSViewRepresentable {
         view.channel = channel
         view.video = video
         view.dropping = dropping
+        view.rightClickPresses = rightClickPresses
         view.drop = drop
     }
 }

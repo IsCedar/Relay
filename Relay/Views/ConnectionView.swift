@@ -31,6 +31,8 @@ struct ConnectionView: View {
 
     @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
+    @AppStorage("mirror.maxSize") private var maxSize = 1920
+    @AppStorage("mirror.maxFps") private var maxFps = 60
     @State private var session = false
 
     private var wired: Bool {
@@ -72,7 +74,7 @@ struct ConnectionView: View {
         session = true
         step = .mirroring
         host.start(device: device, serial: serial, model: model,
-                   options: .init(audio: audio, clipboard: clipboard)) {
+                   options: .init(audio: audio, clipboard: clipboard, maxSize: maxSize, maxFps: maxFps)) {
             session = false
             step = .idle
         }

@@ -152,9 +152,23 @@ enum FilePush {
 
     /// Folder on the phone whose files are moved to the Mac while mirroring.
     static let outbox = "/sdcard/Download/Relay/发到 Mac"
-    /// Where files from the outbox land on the Mac.
-    static let received = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    /// Where files from the outbox land on the Mac unless another folder is chosen in settings.
+    static let defaultReceived = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Relay")
+    static let receivedKey = "transfer.folder"
+    /// Whether a received file is deleted from the phone rather than moved to `sent`.
+    static let removeKey = "transfer.removeFromPhone"
+    /// Outbox subfolder for files already on the Mac. The watch and its listing only see the outbox
+    /// itself, so files kept here are not received again.
+    static let sent = outbox + "/已传到 Mac"
+
+    static var received: URL {
+        UserDefaults.standard.string(forKey: receivedKey).map { URL(fileURLWithPath: $0) } ?? defaultReceived
+    }
+
+    static var receivedLabel: String {
+        received == defaultReceived ? "下载/Relay" : FileManager.default.displayName(atPath: received.path)
+    }
 
     /// Watches the outbox and reports each file in it as an event line for `outboxFile(_:)`: the files
     /// already there, then each one written or moved in. The listing waits for inotifyd to start so
