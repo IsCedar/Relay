@@ -23,7 +23,7 @@ import AppKit
                 exit(EXIT_SUCCESS)
             }
             let alert = NSAlert(error: NSError(domain: NSPOSIXErrorDomain, code: Int(error)))
-            alert.messageText = "无法创建 Relay 启动锁"
+            alert.messageText = String(localized: "Couldn't create Relay's launch lock")
             alert.runModal()
             exit(EXIT_FAILURE)
         }

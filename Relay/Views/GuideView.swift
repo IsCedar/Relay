@@ -12,35 +12,35 @@ struct GuideView<Footer: View>: View {
         switch page {
         case .welcome:
             animated(WelcomeStep.allCases, still: .shown, timing: WelcomeStep.timing) { step in
-                layout(welcome(step), title: "欢迎使用 Relay",
-                       detail: "在 Mac 上查看和操作 Android 手机。\n用键盘输入文字，用触控板滑动浏览。")
+                layout(welcome(step), title: String(localized: "Welcome to Relay"),
+                       detail: String(localized: "See and use your Android phone on the Mac.\nType with the keyboard and swipe with the trackpad."))
             }
         case .debugging:
             animated(DebuggingStep.allCases, still: .on, timing: DebuggingStep.timing) { step in
-                layout(debugging(step), title: "开启 USB 调试",
-                       detail: "请在手机的开发者选项中开启 USB 调试。",
-                       note: "各品牌的开启方式不同，如不清楚请自行查阅手机说明。")
+                layout(debugging(step), title: String(localized: "Turn On USB Debugging"),
+                       detail: String(localized: "Turn on USB debugging in the phone's Developer options."),
+                       note: String(localized: "The steps differ by brand. Check your phone's manual if you're not sure."))
             }
         case .cable:
             animated(CableStep.allCases, still: .allowed, timing: CableStep.timing) { step in
-                layout(cable(step), title: "连接并信任此 Mac",
-                       detail: "用数据线连接手机和 Mac，解锁手机后在弹窗中允许 USB 调试。",
-                       note: "小米手机如无法点击，请同时开启「USB 调试（安全设置）」。")
+                layout(cable(step), title: String(localized: "Connect and Trust This Mac"),
+                       detail: String(localized: "Connect the phone to the Mac with a cable, unlock the phone and allow USB debugging in the prompt."),
+                       note: String(localized: "If the prompt can't be tapped on a Xiaomi phone, also turn on USB debugging (Security settings)."))
             }
         case .handoff:
             animated(HandoffStep.allCases, still: .mac, timing: HandoffStep.timing) { step in
                 layout(handoff(step),
-                       title: step.onMac ? "连按两下音量键切回手机" : "用 Touch ID 回到 Mac",
+                       title: step.onMac ? String(localized: "Press a Volume Key Twice to Switch to the Phone") : String(localized: "Use Touch ID to Return to the Mac"),
                        detail: step.onMac
-                           ? "镜像时手机屏幕关闭但保持解锁。在手机上快速连按两下音量键，即可切回手机使用。"
-                           : "切回手机后，在 Relay 中点按「使用 Touch ID 或 Mac 密码」，验证后即可回到 Mac 继续镜像。",
-                       note: "按电源键会锁定手机并结束镜像。")
+                           ? String(localized: "While mirroring, the phone's screen is off but stays unlocked. Press a volume key twice quickly on the phone to use it there.")
+                           : String(localized: "To come back, click Use Touch ID or Mac Password in Relay and mirroring continues on the Mac."),
+                       note: String(localized: "Pressing the power button locks the phone and ends mirroring."))
             }
         case .files:
             animated(FilesStep.allCases, still: .sent, timing: FilesStep.timing) { step in
-                layout(files(step), title: "在 Mac 和手机之间传文件",
-                       detail: "把文件拖到镜像窗口，就会传到手机的 Download/Relay。\n镜像时，放进手机 Download/Relay/发到 Mac 的文件会移到 Mac 的 下载/Relay。",
-                       note: "文件传到 Mac 后，手机上的那份会被删除。")
+                layout(files(step), title: String(localized: "Move Files Between the Mac and the Phone"),
+                       detail: String(localized: "Drop files on the mirror to send them to Download/Relay on the phone.\nWhile mirroring, files put in Download/Relay/\(FilePush.outboxName) on the phone move to \(FilePush.receivedLabel) on the Mac."),
+                       note: String(localized: "Once a file reaches the Mac, the copy on the phone is deleted."))
             }
         }
     }
@@ -108,11 +108,11 @@ struct GuideView<Footer: View>: View {
     private func debugging(_ step: DebuggingStep) -> some View {
         MiniPhone(width: 160) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("开发者选项").font(.system(size: 14, weight: .bold)).padding(.bottom, 4)
+                Text("Developer options").font(.system(size: 14, weight: .bold)).padding(.bottom, 4)
                 placeholder(70)
                 placeholder(48)
                 HStack {
-                    Text("USB 调试").font(.system(size: 11, weight: .medium))
+                    Text("USB debugging").font(.system(size: 11, weight: .medium))
                     Spacer()
                     Capsule().fill(step == .on ? Color.green : Color.gray.opacity(0.5))
                         .frame(width: 26, height: 15)
@@ -182,10 +182,10 @@ struct GuideView<Footer: View>: View {
                     if step == .prompt || step == .allowed {
                         Color.black.opacity(0.45)
                         VStack(spacing: 8) {
-                            Text("允许 USB 调试吗？").font(.system(size: 8, weight: .semibold)).lineLimit(1).fixedSize()
+                            Text("Allow USB debugging?").font(.system(size: 8, weight: .semibold)).lineLimit(1).fixedSize()
                             HStack(spacing: 6) {
-                                Text("取消").foregroundStyle(.secondary)
-                                Text("允许")
+                                Text("Cancel").foregroundStyle(.secondary)
+                                Text("Allow")
                                     .foregroundStyle(step == .allowed ? Color.white : Color.accentColor)
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(step == .allowed ? 1 : 0),

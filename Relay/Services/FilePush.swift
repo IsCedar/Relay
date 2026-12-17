@@ -82,7 +82,7 @@ enum FilePush {
         // adb only prints progress when its output is a terminal.
         var primary: Int32 = 0, replica: Int32 = 0
         guard openpty(&primary, &replica, nil, nil, nil) == 0 else {
-            throw Bridge.Failure("无法开始传输。")
+            throw Bridge.Failure(String(localized: "Couldn't start the transfer."))
         }
         let reader = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
         let writer = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
@@ -112,7 +112,7 @@ enum FilePush {
         }
         task.waitUntilExit()
         guard task.terminationStatus == 0 else {
-            throw Bridge.Failure(last.isEmpty ? "传输已中断。" : last)
+            throw Bridge.Failure(last.isEmpty ? String(localized: "The transfer was interrupted.") : last)
         }
     }
 
@@ -151,7 +151,9 @@ enum FilePush {
     }
 
     /// Folder on the phone whose files are moved to the Mac while mirroring.
-    static let outbox = "/sdcard/Download/Relay/发到 Mac"
+    static let outbox = "/sdcard/Download/Relay/" + outboxName
+    /// Phone folder names stay the same in every language, so switching languages keeps the same outbox.
+    static let outboxName = "Send to Mac"
     /// Where files from the outbox land on the Mac unless another folder is chosen in settings.
     static let defaultReceived = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Relay")
@@ -160,14 +162,17 @@ enum FilePush {
     static let removeKey = "transfer.removeFromPhone"
     /// Outbox subfolder for files already on the Mac. The watch and its listing only see the outbox
     /// itself, so files kept here are not received again.
-    static let sent = outbox + "/已传到 Mac"
+    static let sent = outbox + "/" + sentName
+    static let sentName = "Sent to Mac"
 
     static var received: URL {
         UserDefaults.standard.string(forKey: receivedKey).map { URL(fileURLWithPath: $0) } ?? defaultReceived
     }
 
+    static let defaultReceivedLabel = String(localized: "Downloads/Relay")
+
     static var receivedLabel: String {
-        received == defaultReceived ? "下载/Relay" : FileManager.default.displayName(atPath: received.path)
+        received == defaultReceived ? defaultReceivedLabel : FileManager.default.displayName(atPath: received.path)
     }
 
     /// Watches the outbox and reports each file in it as an event line for `outboxFile(_:)`: the files

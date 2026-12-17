@@ -10,7 +10,7 @@ actor Bridge {
         let paths = ["/opt/homebrew/bin/adb", "/usr/local/bin/adb",
                      NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
         guard let path = paths.first(where: FileManager.default.isExecutableFile) else {
-            throw Failure("未找到 adb，请安装 Android SDK Platform-Tools。")
+            throw Failure(String(localized: "adb not found. Install Android SDK Platform-Tools."))
         }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: path)
@@ -39,10 +39,10 @@ actor Bridge {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         task.waitUntilExit()
         if result.contains("No route to host") {
-            throw Failure("无法访问手机，请检查本地网络权限、无线调试端口和路由器隔离设置。")
+            throw Failure(String(localized: "Can't reach the phone. Check Local Network access, the wireless debugging port and your router's client isolation."))
         }
         guard task.terminationStatus == 0 else {
-            throw Failure(result.isEmpty ? "ADB 请求超时或已中断。" : result)
+            throw Failure(result.isEmpty ? String(localized: "The ADB request timed out or was interrupted.") : result)
         }
         return result
     }

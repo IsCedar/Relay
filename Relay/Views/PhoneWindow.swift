@@ -246,7 +246,7 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
 
     // The phone stays unlocked while handed back, so taking it over again needs the Mac owner.
     private func authenticate() {
-        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机") { success, _ in
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "continue using the phone on the Mac")) { success, _ in
             Task { @MainActor [weak self] in
                 guard success, let self, self.phonePauseReason != nil, self.makeMirror != nil else { return }
                 self.privacy.recheck()
@@ -264,10 +264,11 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
         contentView?.isHidden = true
         contentView = nil
         let detail = macLocked
-            ? (phonePauseReason == nil ? "解锁 Mac 后将自动恢复镜像。" : "请先解锁 Mac。")
-            : (phonePauseReason ?? "") + "验证 Mac 的指纹或密码即可继续镜像。"
+            ? (phonePauseReason == nil ? String(localized: "Mirroring resumes once the Mac is unlocked.") : String(localized: "Unlock the Mac first."))
+            : String(localized: "\(phonePauseReason ?? "") Verify with Touch ID or the Mac password to continue mirroring.")
+                .trimmingCharacters(in: .whitespaces)
         let host = NSHostingView(rootView: PhoneFrame(bar: TitleBar(window: self)) { DesignScaled {
-            GuideLayout(title: macLocked ? "镜像已暂停" : "正在手机上使用", detail: detail) {
+            GuideLayout(title: macLocked ? String(localized: "Mirroring Paused") : String(localized: "In Use on the Phone"), detail: detail) {
                 HStack(alignment: .bottom, spacing: 18) {
                     Laptop(width: 110) {
                         Image(systemName: macLocked ? "lock.fill" : "touchid")
@@ -287,18 +288,18 @@ final class PhoneWindow: NSWindow, NSWindowDelegate {
                             self?.authenticate()
                         }
                     } label: {
-                        Text(macLocked ? "重新检查" : "使用 Touch ID 或 Mac 密码")
+                        Text(macLocked ? String(localized: "Check Again") : String(localized: "Use Touch ID or Mac Password"))
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
                     .buttonStyle(.borderedProminent)
                     HStack(spacing: 28) {
                         if !macLocked {
-                            Button("管理连接") {
+                            Button("Manage Connection") {
                                 NotificationCenter.default.post(name: .manageConnection, object: nil)
                             }
                         }
-                        Button("停止镜像") { [weak self] in self?.close() }
+                        Button("Stop Mirroring") { [weak self] in self?.close() }
                             .foregroundStyle(.red.opacity(0.85))
                     }
                     .buttonStyle(.plain)

@@ -6,10 +6,10 @@ enum PhoneCommand {
 
     var label: String {
         switch self {
-        case .recent: "最近任务"
-        case .home: "主屏幕"
-        case .bestSize: "最佳大小"
-        case .back: "返回"
+        case .recent: String(localized: "Recents")
+        case .home: String(localized: "Home")
+        case .bestSize: String(localized: "Best Size")
+        case .back: String(localized: "Back")
         }
     }
 
@@ -46,9 +46,9 @@ struct TitleBar: View {
 
     private var lights: some View {
         HStack(spacing: 8) {
-            light(.red, "xmark", "关闭") { window?.close() }
-            light(.yellow, "minus", "最小化") { window?.miniaturize(nil) }
-            light(.green, "plus", "适应桌面") { window?.zoom(nil) }
+            light(.red, "xmark", String(localized: "Close")) { window?.close() }
+            light(.yellow, "minus", String(localized: "Minimize")) { window?.miniaturize(nil) }
+            light(.green, "plus", String(localized: "Fit to Screen")) { window?.zoom(nil) }
         }
         .onHover { hovering = $0 }
     }
@@ -71,9 +71,9 @@ struct TitleBar: View {
             }
             Divider()
             // Menu items do not run view modifiers such as onChange, so the setter applies the level itself.
-            Toggle("置顶窗口", isOn: Binding(get: { pinned }, set: { window?.pinned = $0 }))
+            Toggle("Keep on Top", isOn: Binding(get: { pinned }, set: { window?.pinned = $0 }))
         } label: {
-            Label("手机操作", systemImage: "ellipsis.circle")
+            Label("Phone Actions", systemImage: "ellipsis.circle")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

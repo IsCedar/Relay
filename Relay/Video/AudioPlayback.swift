@@ -40,7 +40,7 @@ final class AudioBufferQueue: @unchecked Sendable {
 
     func append(_ data: Data) throws {
         guard !data.isEmpty, data.count.isMultiple(of: 4), data.count <= 65536 else {
-            throw Bridge.Failure("音频数据无效。")
+            throw Bridge.Failure(String(localized: "Invalid audio data."))
         }
         let count = min(data.count / 4, Self.capacity)
         data.withUnsafeBytes { bytes in

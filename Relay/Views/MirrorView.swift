@@ -42,16 +42,16 @@ struct MirrorView: View {
                 let (panel, state) = await (panelReading, stateReading)
                 guard !Task.isCancelled, channel === connection else { return }
                 if panel == .unknown || state.power == .unknown {
-                    pause("无法确认手机状态。")
+                    pause(String(localized: "Couldn't check the phone's state."))
                     return
                 }
                 // The power key sleeps and locks Android while the panel is already off.
                 if state.power == .asleep || state.keyguardLocked {
-                    pause("手机已锁定，请先在手机上解锁。")
+                    pause(String(localized: "The phone is locked. Unlock it on the phone first."))
                     return
                 }
                 if panel != .off {
-                    pause("手机正在使用中。")
+                    pause(String(localized: "The phone is in use."))
                     return
                 }
                 lastConfirmation = .now
@@ -63,7 +63,7 @@ struct MirrorView: View {
             while !Task.isCancelled {
                 if await VolumeHandoff.waitForDoublePress(device: connection.device) {
                     guard !Task.isCancelled, channel === connection else { return }
-                    pause("已切回手机。")
+                    pause(String(localized: "Switched to the phone."))
                     return
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -87,7 +87,7 @@ struct MirrorView: View {
             catch { return }
             guard !Task.isCancelled, channel === connection,
                   lastConfirmation == deadline else { return }
-            pause("手机屏幕状态检查超时。")
+            pause(String(localized: "Checking the phone's screen timed out."))
         }
         .task(id: attempt) {
             ready = false
@@ -116,13 +116,13 @@ struct MirrorView: View {
             if let errorText {
                 VStack {
                     Text(errorText).multilineTextAlignment(.center)
-                    Button("重试") { attempt += 1 }
-                    Button("连接帮助") { NotificationCenter.default.post(name: .manageConnection, object: nil) }
+                    Button("Try Again") { attempt += 1 }
+                    Button("Connection Help") { NotificationCenter.default.post(name: .manageConnection, object: nil) }
                 }.padding()
             } else if !installed {
                 VStack(spacing: 12) {
-                    Text("镜像需要 scrcpy-server 4.0")
-                    Button("从 GitHub 下载并校验") {
+                    Text("Mirroring needs scrcpy-server 4.0")
+                    Button("Download from GitHub and Verify") {
                         Task {
                             do {
                                 try await VideoStream.install()
@@ -136,8 +136,8 @@ struct MirrorView: View {
                 Button(action: wakePhone) {
                     VStack(spacing: 14) {
                         Image(systemName: "moon.zzz.fill").font(.largeTitle)
-                        Text("手机已休眠").font(.headline)
-                        Text("点击唤醒手机").foregroundStyle(.secondary)
+                        Text("The phone is asleep").font(.headline)
+                        Text("Click to wake it").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
@@ -157,8 +157,8 @@ struct MirrorView: View {
                     Color.black.opacity(0.6)
                     VStack(spacing: 10) {
                         Image(systemName: "square.and.arrow.down").font(.system(size: 34))
-                        Text("松开即可传输到手机").font(.headline)
-                        Text("文件存放在 Download/Relay").font(.callout).foregroundStyle(.secondary)
+                        Text("Drop to send to the phone").font(.headline)
+                        Text("Files go to Download/Relay").font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 .allowsHitTesting(false)
@@ -224,7 +224,7 @@ struct MirrorView: View {
         return true
     }
 
-    private static let preparing = "正在准备文件…"
+    private static let preparing = String(localized: "Preparing files…")
 
     /// Drops while a transfer runs join its queue; items are pushed one at a time in drop order.
     private func send(_ urls: [URL]) -> Bool {
@@ -319,7 +319,7 @@ struct MirrorView: View {
             transfer?.progress = 1
             transfer?.phase = .sent
             if state.count > 1 {
-                transfer?.name = "\(state.count) 项"
+                transfer?.name = String(localized: "\(state.count) items")
                 transfer?.folder = true
             }
         }
@@ -427,8 +427,8 @@ struct MirrorView: View {
     }
 
     private var connectionMessage: String {
-        if channel != nil && !panelConfirmed { return "正在确认手机已息屏…" }
-        return reconnecting ? "连接中断，正在重新寻找手机…" : "正在连接手机…"
+        if channel != nil && !panelConfirmed { return String(localized: "Checking that the phone's screen is off…") }
+        return reconnecting ? String(localized: "Connection lost. Looking for the phone…") : String(localized: "Connecting to the phone…")
     }
 
     private func pause(_ reason: String) {
@@ -448,16 +448,16 @@ struct MirrorView: View {
             let wasAsleep = power == .asleep
             power = state.power
             if power == .unknown {
-                pause("无法确认手机电源状态。")
+                pause(String(localized: "Couldn't check the phone's power state."))
                 throw CancellationError()
             }
             if power == .awake {
                 if state.keyguardLocked {
-                    pause("手机已锁定，请先在手机上解锁。")
+                    pause(String(localized: "The phone is locked. Unlock it on the phone first."))
                     throw CancellationError()
                 }
                 if wasAsleep {
-                    pause("手机已唤醒。")
+                    pause(String(localized: "The phone woke up."))
                     throw CancellationError()
                 }
                 break
@@ -477,7 +477,7 @@ struct MirrorView: View {
             }
             if panel != .on { break }
         }
-        pause("未能确认手机实体屏已关闭。")
+        pause(String(localized: "Couldn't confirm the phone's screen is off."))
         throw CancellationError()
     }
 
@@ -522,7 +522,7 @@ struct MirrorView: View {
         switch packet {
         case .reconnecting:
             if panelConfirmed {
-                pause("与手机的连接已中断。")
+                pause(String(localized: "The connection to the phone was lost."))
                 throw CancellationError()
             }
             resetDisplay()
@@ -536,7 +536,7 @@ struct MirrorView: View {
         case .control(let connection):
             try await prepare(connection)
         case .size(let width, let height):
-            guard width > 0, height > 0 else { throw Bridge.Failure("视频尺寸无效。") }
+            guard width > 0, height > 0 else { throw Bridge.Failure(String(localized: "Invalid video size.")) }
             size = CGSize(width: width, height: height)
             phone.window?.fit(video: size)
         case .configuration(let bytes):
@@ -544,7 +544,7 @@ struct MirrorView: View {
             try screen.decoder.configure(bytes)
         case .frame(let bytes):
             guard panelConfirmed else { throw CancellationError() }
-            if renderer.status == .failed { throw Bridge.Failure("视频解码失败，请重试。") }
+            if renderer.status == .failed { throw Bridge.Failure(String(localized: "Video decoding failed. Try again.")) }
             renderer.enqueue(try screen.decoder.sample(bytes))
             if !ready {
                 screen.layer.isHidden = false
