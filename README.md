@@ -73,3 +73,7 @@ Settings are in the Relay menu > Settings… (`⌘,`):
 - Typing Chinese and `⌘V` replace the phone's clipboard.
 - Files in `Send to Mac` move only while mirroring. Folders put there are skipped.
 - Video quality, frame rate, audio and clipboard sync take effect the next time mirroring starts, and a language change after Relay is reopened.
+
+## License
+
+Relay is released under the [MIT License](LICENSE).
