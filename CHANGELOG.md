@@ -5,6 +5,8 @@ All notable changes to Relay are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
 - Pinch on the trackpad to zoom on the phone, as two fingers would on
@@ -67,7 +69,8 @@ All notable changes to Relay are recorded here. Versions follow
   volume key twice on the phone hands control back, and resuming on
   the Mac requires the Mac password or Touch ID.
 
-[Unreleased]: https://github.com/IsCedar/Relay/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/IsCedar/Relay/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/IsCedar/Relay/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/IsCedar/Relay/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/IsCedar/Relay/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/IsCedar/Relay/compare/v0.1.0...v0.2.0
