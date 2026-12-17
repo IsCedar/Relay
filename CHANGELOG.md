@@ -10,10 +10,19 @@ All notable changes to Relay are recorded here. Versions follow
 - Settings are grouped into General, Mirror, Controls and Files. New
   options choose the video quality and frame rate, make the right
   button touch and hold instead of going back, pick the Mac folder for
-  files from the phone, keep received files on the phone in an
-  已传到 Mac folder instead of deleting them, and show the 发到 Mac
+  files from the phone, keep received files on the phone in a
+  Sent to Mac folder instead of deleting them, and show the Send to Mac
   hint again. Keep on top is also available in settings.
 - An app icon.
+- An English interface. Relay follows the Mac's language, using
+  Simplified Chinese only when the Mac prefers it, and a Language
+  setting switches between the two.
+
+### Changed
+
+- The phone folder for sending files to the Mac is now
+  Download/Relay/Send to Mac in every language, and files kept after
+  reaching the Mac go to its Sent to Mac subfolder.
 
 ## [0.5.0] - 2026-12-16
 

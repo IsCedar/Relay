@@ -13,7 +13,7 @@ final class ControlChannel: Sendable {
         guard setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &enabled, 4) == 0,
               setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &enabled, 4) == 0,
               setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else {
-            throw Bridge.Failure("无法配置控制连接。")
+            throw Bridge.Failure(String(localized: "Couldn't set up the control connection."))
         }
     }
 

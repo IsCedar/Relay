@@ -3,7 +3,7 @@ import Foundation
 
 struct H264 {
     private var format: CMVideoFormatDescription?
-    private static let invalid = Bridge.Failure("无法解析手机发送的 H.264 视频。")
+    private static let invalid = Bridge.Failure(String(localized: "Couldn't decode the H.264 video from the phone."))
 
     // Android uses Annex B start codes. Core Media expects length-prefixed NAL units.
     static func units(_ data: Data) -> [Data] {

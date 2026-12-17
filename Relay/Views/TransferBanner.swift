@@ -28,7 +28,9 @@ struct Transfer: Equatable {
     /// A transfer that only received files offers them in Finder rather than the phone's folder.
     var revealsOnMac: Bool { !received.isEmpty && received.count == done }
 
-    var destination: String { incoming ? "存放到 " + FilePush.receivedLabel : "存放到 Download/Relay" }
+    var destination: String {
+        incoming ? String(localized: "Saved to \(FilePush.receivedLabel)") : String(localized: "Saved to Download/Relay")
+    }
 }
 
 struct TransferBanner: View {
@@ -57,9 +59,10 @@ struct TransferBanner: View {
     private var subtitle: String {
         switch transfer.phase {
         case .failed(let message): message
-        case .cancelled: transfer.count > 1 ? "已取消，已传 \(transfer.done)/\(transfer.count) 项" : "已取消"
-        case .sending where transfer.preparing: "iCloud 上的照片和视频需要先下载"
-        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，\(transfer.destination)"
+        case .cancelled: transfer.count > 1 ? String(localized: "Cancelled after \(transfer.done) of \(transfer.count)") : String(localized: "Cancelled")
+        case .sending where transfer.preparing: String(localized: "Photos and videos in iCloud download first")
+        case .sending where transfer.count > 1:
+            String(localized: "Item \(transfer.done + 1) of \(transfer.count) · \(transfer.destination)")
         default: transfer.destination
         }
     }
@@ -89,15 +92,15 @@ struct TransferBanner: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .animation(.easeInOut(duration: 0.15), value: hovering)
-            .help("取消传输")
-            .accessibilityLabel("取消传输")
+            .help("Cancel Transfer")
+            .accessibilityLabel("Cancel Transfer")
         case .sent:
             Image(systemName: "checkmark.circle.fill")
                 .font(.title2)
                 .foregroundStyle(.green)
                 .transition(.scale.combined(with: .opacity))
         case .openable:
-            Button(transfer.revealsOnMac ? "在 Finder 中显示" : "打开", action: open)
+            Button(transfer.revealsOnMac ? String(localized: "Show in Finder") : String(localized: "Open"), action: open)
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
@@ -140,14 +143,14 @@ struct OutboxHint: View {
                 .font(.title2)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text("从手机传文件到 Mac").font(.headline)
-                Text("把文件放进手机的 Download/Relay/发到 Mac，镜像时会传到 Mac 的 " + FilePush.receivedLabel)
+                Text("Send files from the phone to the Mac").font(.headline)
+                Text("Put files in Download/Relay/\(FilePush.outboxName) on the phone and they move to \(FilePush.receivedLabel) on the Mac while mirroring.")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 HStack(spacing: 8) {
-                    Button("打开", action: open)
+                    Button("Open", action: open)
                         .buttonStyle(.borderedProminent)
-                        .help("在手机上打开这个文件夹")
-                    Button("不再提示", action: silence)
+                        .help("Open this folder on the phone")
+                    Button("Don't Show Again", action: silence)
                         .buttonStyle(.bordered)
                 }
                 .buttonBorderShape(.capsule)
@@ -162,8 +165,8 @@ struct OutboxHint: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("关闭")
-            .accessibilityLabel("关闭")
+            .help("Close")
+            .accessibilityLabel("Close")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))

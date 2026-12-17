@@ -15,7 +15,7 @@ enum VideoStream {
 
     private static func validate(_ data: Data) throws {
         guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest else {
-            throw Bridge.Failure("scrcpy-server 4.0 校验失败。")
+            throw Bridge.Failure(String(localized: "scrcpy-server 4.0 failed verification."))
         }
     }
 
@@ -46,7 +46,7 @@ enum VideoStream {
                     try await Task.sleep(for: .seconds(min(failures, 5)))
                     target = try await adb.rediscover(serial: serial)
                 }
-                guard let target else { throw Bridge.Failure("未找到手机，请检查 USB 或无线调试。") }
+                guard let target else { throw Bridge.Failure(String(localized: "Phone not found. Check USB or wireless debugging.")) }
                 try await run(device: target, serial: serial, options: options, receive: receive)
             } catch {
                 if error is CancellationError { throw error }
@@ -68,7 +68,7 @@ enum VideoStream {
         let target = ["-s", device]
         try Task.checkCancellation()
         guard !serial.isEmpty, try await adb.run(target + ["shell", "getprop", "ro.serialno"]) == serial else {
-            throw Bridge.Failure("手机身份验证失败，请重新连接。")
+            throw Bridge.Failure(String(localized: "Couldn't verify the phone. Reconnect it and try again."))
         }
         try validate(Data(contentsOf: server))
         let id = String(format: "%08x", Int32.random(in: 1...Int32.max))
@@ -99,7 +99,7 @@ enum VideoStream {
         process.standardInput = FileHandle.nullDevice
         try process.run()
         defer { if process.isRunning { process.terminate() } }
-        guard let number = UInt16(port) else { throw Bridge.Failure("ADB 端口无效。") }
+        guard let number = UInt16(port) else { throw Bridge.Failure(String(localized: "Invalid ADB port.")) }
         let fd = try connectSocket(port: number, video: true)
         defer { close(fd) }
         let audio = options.audio ? try connectSocket(port: number, video: false) : nil
@@ -109,14 +109,14 @@ enum VideoStream {
         try await receive(.control(channel))
         async let _: Void = playAudio(audio, receive: receive)
         async let _: Void = listen(channel, receive: receive)
-        guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure("手机无法启动 H.264 编码器。") }
+        guard try read(fd, count: 4) == Data("h264".utf8) else { throw Bridge.Failure(String(localized: "The phone couldn't start its H.264 encoder.")) }
         while true {
             let header = try read(fd, count: 12)
             if header[0] & 0x80 != 0 {
                 try await receive(.size(header.integer(4), header.integer(8)))
             } else {
                 let count = header.integer(8)
-                guard (1...16_777_216).contains(count) else { throw Bridge.Failure("视频帧长度无效。") }
+                guard (1...16_777_216).contains(count) else { throw Bridge.Failure(String(localized: "Invalid video frame length.")) }
                 let bytes = try read(fd, count: count)
                 try await receive(header[0] & 0x40 != 0 ? .configuration(bytes) : .frame(bytes))
             }
@@ -136,12 +136,12 @@ enum VideoStream {
     private static func playAudio(_ fd: Int32?, receive: @Sendable (Packet) async throws -> Void) async {
         guard let fd else { return }
         do {
-            guard try read(fd, count: 4).integer(0) == 0x726177 else { throw Bridge.Failure("音频不可用。") }
+            guard try read(fd, count: 4).integer(0) == 0x726177 else { throw Bridge.Failure(String(localized: "Audio is unavailable.")) }
             let playback = try AudioPlayback()
             var started = false
             while true {
                 let count = try read(fd, count: 12).integer(8)
-                guard (1...65536).contains(count) else { throw Bridge.Failure("音频长度无效。") }
+                guard (1...65536).contains(count) else { throw Bridge.Failure(String(localized: "Invalid audio length.")) }
                 try playback.play(read(fd, count: count))
                 if !started {
                     try await receive(.audioAvailable(true))
@@ -169,13 +169,13 @@ enum VideoStream {
         switch try read(fd, count: 1)[0] {
         case 0:
             let count = try read(fd, count: 4).integer(0)
-            guard count <= 262144 - 5 else { throw Bridge.Failure("剪贴板内容过长。") }
+            guard count <= 262144 - 5 else { throw Bridge.Failure(String(localized: "The clipboard text is too long.")) }
             return count == 0 ? nil : String(data: try read(fd, count: count), encoding: .utf8)
         case 1:
             _ = try read(fd, count: 8)
             return nil
         default:
-            throw Bridge.Failure("未知的控制消息。")
+            throw Bridge.Failure(String(localized: "Unknown control message."))
         }
     }
 
@@ -188,7 +188,7 @@ enum VideoStream {
         for _ in 0..<80 {
             try Task.checkCancellation()
             let fd = socket(AF_INET, SOCK_STREAM, 0)
-            guard fd >= 0 else { throw Bridge.Failure("无法创建视频连接。") }
+            guard fd >= 0 else { throw Bridge.Failure(String(localized: "Couldn't open the video connection.")) }
             let result = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
@@ -200,7 +200,7 @@ enum VideoStream {
             close(fd)
             usleep(75_000)
         }
-        throw Bridge.Failure("手机未启动视频服务，请解锁后重试。")
+        throw Bridge.Failure(String(localized: "The phone didn't start the video service. Unlock it and try again."))
     }
 
     private static func read(_ fd: Int32, count: Int, startup: Bool = false) throws -> Data {
@@ -212,9 +212,9 @@ enum VideoStream {
                 var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
                 let ready = poll(&descriptor, 1, 200)
                 if ready == 0 && !startup { continue }
-                guard ready > 0 else { throw Bridge.Failure("视频连接超时。") }
+                guard ready > 0 else { throw Bridge.Failure(String(localized: "The video connection timed out.")) }
                 let length = recv(fd, buffer.baseAddress!.advanced(by: offset), count - offset, 0)
-                guard length > 0 else { throw Bridge.Failure("视频连接已断开。") }
+                guard length > 0 else { throw Bridge.Failure(String(localized: "The video connection was lost.")) }
                 offset += length
             }
         }

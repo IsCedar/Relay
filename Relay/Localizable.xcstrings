@@ -1,0 +1,1866 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "%@ Verify with Touch ID or the Mac password to continue mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@验证 Mac 的指纹或密码即可继续镜像。"
+          }
+        }
+      }
+    },
+    "%@ is in Download/Relay on the phone. Its files move only while mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」位于手机的 Download/Relay 中，只在镜像时传输。"
+          }
+        }
+      }
+    },
+    "%@ on the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac %@"
+          }
+        }
+      }
+    },
+    "%lld items": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项"
+          }
+        }
+      }
+    },
+    "30 fps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 帧"
+          }
+        }
+      }
+    },
+    "60 fps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "60 帧"
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动连接"
+          }
+        }
+      }
+    },
+    "After it reaches the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "传到 Mac 后"
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许"
+          }
+        }
+      }
+    },
+    "Allow USB debugging?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许 USB 调试吗？"
+          }
+        }
+      }
+    },
+    "Audio is unavailable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频不可用。"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Balanced (1920)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "均衡（1920）"
+          }
+        }
+      }
+    },
+    "Best Size": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最佳大小"
+          }
+        }
+      }
+    },
+    "Can't reach the phone. Check Local Network access, the wireless debugging port and your router's client isolation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问手机，请检查本地网络权限、无线调试端口和路由器隔离设置。"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Cancel Transfer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消传输"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
+          }
+        }
+      }
+    },
+    "Cancelled after %lld of %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消，已传 %1$lld/%2$lld 项"
+          }
+        }
+      }
+    },
+    "Check Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查"
+          }
+        }
+      }
+    },
+    "Checking that the phone's screen is off…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认手机已息屏…"
+          }
+        }
+      }
+    },
+    "Checking the phone's screen timed out.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机屏幕状态检查超时。"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择…"
+          }
+        }
+      }
+    },
+    "Click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单击"
+          }
+        }
+      }
+    },
+    "Click to wake it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击唤醒手机"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
+    "Connect and Trust This Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接并信任此 Mac"
+          }
+        }
+      }
+    },
+    "Connect the phone and the Mac to the same network and turn on wireless debugging in Developer options to mirror without a cable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将手机与 Mac 连接到同一网络，并在开发者选项中开启无线调试，之后无需数据线即可镜像。"
+          }
+        }
+      }
+    },
+    "Connect the phone to the Mac with a cable, unlock the phone and allow USB debugging in the prompt.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用数据线连接手机和 Mac，解锁手机后在弹窗中允许 USB 调试。"
+          }
+        }
+      }
+    },
+    "Connect to the remembered phone when Relay opens": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动 Relay 时自动连接已记住的手机"
+          }
+        }
+      }
+    },
+    "Connect with": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接方式"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        }
+      }
+    },
+    "Connecting to %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 %@…"
+          }
+        }
+      }
+    },
+    "Connecting to the phone…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接手机…"
+          }
+        }
+      }
+    },
+    "Connection Help": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接帮助"
+          }
+        }
+      }
+    },
+    "Connection lost. Looking for the phone…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中断，正在重新寻找手机…"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
+    "Controls": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制"
+          }
+        }
+      }
+    },
+    "Copy / paste text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 / 粘贴文本"
+          }
+        }
+      }
+    },
+    "Couldn't check the phone's power state.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认手机电源状态。"
+          }
+        }
+      }
+    },
+    "Couldn't check the phone's state.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认手机状态。"
+          }
+        }
+      }
+    },
+    "Couldn't confirm the phone's screen is off.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能确认手机实体屏已关闭。"
+          }
+        }
+      }
+    },
+    "Couldn't create Relay's launch lock": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建 Relay 启动锁"
+          }
+        }
+      }
+    },
+    "Couldn't decode the H.264 video from the phone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解析手机发送的 H.264 视频。"
+          }
+        }
+      }
+    },
+    "Couldn't open the video connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建视频连接。"
+          }
+        }
+      }
+    },
+    "Couldn't set up the control connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法配置控制连接。"
+          }
+        }
+      }
+    },
+    "Couldn't start the transfer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法开始传输。"
+          }
+        }
+      }
+    },
+    "Couldn't verify the phone. Reconnect it and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机身份验证失败，请重新连接。"
+          }
+        }
+      }
+    },
+    "Delete it from the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除手机上的文件"
+          }
+        }
+      }
+    },
+    "Developer options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发者选项"
+          }
+        }
+      }
+    },
+    "Don't Show Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再提示"
+          }
+        }
+      }
+    },
+    "Download from GitHub and Verify": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 GitHub 下载并校验"
+          }
+        }
+      }
+    },
+    "Download/Relay on the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机 Download/Relay"
+          }
+        }
+      }
+    },
+    "Downloads/Relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载/Relay"
+          }
+        }
+      }
+    },
+    "Drop files on the mirror to send them to Download/Relay on the phone.\nWhile mirroring, files put in Download/Relay/%@ on the phone move to %@ on the Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把文件拖到镜像窗口，就会传到手机的 Download/Relay。\n镜像时，放进手机 Download/Relay/%1$@ 的文件会移到 Mac 的 %2$@。"
+          }
+        }
+      }
+    },
+    "Drop to send to the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "松开即可传输到手机"
+          }
+        }
+      }
+    },
+    "Esc or ⌘3": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esc 或 ⌘3"
+          }
+        }
+      }
+    },
+    "Files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件"
+          }
+        }
+      }
+    },
+    "Files dropped on the mirror": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖到镜像窗口的文件"
+          }
+        }
+      }
+    },
+    "Files go to Download/Relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件存放在 Download/Relay"
+          }
+        }
+      }
+    },
+    "Files put in %@ on the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放进手机「%@」的文件"
+          }
+        }
+      }
+    },
+    "Fit to Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适应桌面"
+          }
+        }
+      }
+    },
+    "Forget": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记"
+          }
+        }
+      }
+    },
+    "Forget %@?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记 %@？"
+          }
+        }
+      }
+    },
+    "Forget This Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记此设备"
+          }
+        }
+      }
+    },
+    "Frame rate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧率"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "Gestures": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作"
+          }
+        }
+      }
+    },
+    "Hold the button": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住"
+          }
+        }
+      }
+    },
+    "Hold the button or right-click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住或右键"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主屏幕"
+          }
+        }
+      }
+    },
+    "Home Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面"
+          }
+        }
+      }
+    },
+    "IP address and port from the pairing dialog": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对弹窗中的 IP 地址和端口"
+          }
+        }
+      }
+    },
+    "IP address and port from the wireless debugging page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无线调试页面的 IP 地址和端口"
+          }
+        }
+      }
+    },
+    "If the Mac asks for Local Network access, allow it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若 Mac 请求本地网络权限，请允许访问。"
+          }
+        }
+      }
+    },
+    "If the prompt can't be tapped on a Xiaomi phone, also turn on USB debugging (Security settings).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小米手机如无法点击，请同时开启「USB 调试（安全设置）」。"
+          }
+        }
+      }
+    },
+    "In Use on the Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在手机上使用"
+          }
+        }
+      }
+    },
+    "Invalid ADB port.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ADB 端口无效。"
+          }
+        }
+      }
+    },
+    "Invalid audio data.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频数据无效。"
+          }
+        }
+      }
+    },
+    "Invalid audio length.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频长度无效。"
+          }
+        }
+      }
+    },
+    "Invalid video frame length.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频帧长度无效。"
+          }
+        }
+      }
+    },
+    "Invalid video size.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频尺寸无效。"
+          }
+        }
+      }
+    },
+    "Item %lld of %lld · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld/%2$lld 项，%3$@"
+          }
+        }
+      }
+    },
+    "Keep on Top": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "置顶窗口"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
+          }
+        }
+      }
+    },
+    "Locations": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置"
+          }
+        }
+      }
+    },
+    "Manage Connection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理连接"
+          }
+        }
+      }
+    },
+    "Manage Connection…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理连接…"
+          }
+        }
+      }
+    },
+    "Managing the connection stops mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开连接管理会停止当前镜像。"
+          }
+        }
+      }
+    },
+    "Minimize": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小化"
+          }
+        }
+      }
+    },
+    "Mirror": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像"
+          }
+        }
+      }
+    },
+    "Mirror over USB First": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先使用 USB 镜像"
+          }
+        }
+      }
+    },
+    "Mirroring Paused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像已暂停"
+          }
+        }
+      }
+    },
+    "Mirroring needs scrcpy-server 4.0": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像需要 scrcpy-server 4.0"
+          }
+        }
+      }
+    },
+    "Mirroring resumes once the Mac is unlocked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁 Mac 后将自动恢复镜像。"
+          }
+        }
+      }
+    },
+    "Move Files Between the Mac and the Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 和手机之间传文件"
+          }
+        }
+      }
+    },
+    "Move it to %@ on the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到手机「%@」文件夹"
+          }
+        }
+      }
+    },
+    "No phone added": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未添加手机"
+          }
+        }
+      }
+    },
+    "Not connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接"
+          }
+        }
+      }
+    },
+    "Not connecting? Enter the address manually": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有自动连上？手动输入地址"
+          }
+        }
+      }
+    },
+    "Once a file reaches the Mac, the copy on the phone is deleted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件传到 Mac 后，手机上的那份会被删除。"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        }
+      }
+    },
+    "Open in Finder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中打开"
+          }
+        }
+      }
+    },
+    "Open this folder on the phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手机上打开这个文件夹"
+          }
+        }
+      }
+    },
+    "Pair": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对"
+          }
+        }
+      }
+    },
+    "Pairing code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用配对码"
+          }
+        }
+      }
+    },
+    "Pairing failed. Get a new pairing code and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对失败，请重新获取配对码。"
+          }
+        }
+      }
+    },
+    "Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备"
+          }
+        }
+      }
+    },
+    "Phone Actions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机操作"
+          }
+        }
+      }
+    },
+    "Phone not found. Check USB or wireless debugging.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到手机，请检查 USB 或无线调试。"
+          }
+        }
+      }
+    },
+    "Photos and videos in iCloud download first": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 上的照片和视频需要先下载"
+          }
+        }
+      }
+    },
+    "Pinch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指捏合"
+          }
+        }
+      }
+    },
+    "Play the phone's audio on the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上播放手机音频"
+          }
+        }
+      }
+    },
+    "Preparing files…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备文件…"
+          }
+        }
+      }
+    },
+    "Press a Volume Key Twice to Switch to the Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连按两下音量键切回手机"
+          }
+        }
+      }
+    },
+    "Pressing the power button locks the phone and ends mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按电源键会锁定手机并结束镜像。"
+          }
+        }
+      }
+    },
+    "Put files in Download/Relay/%@ on the phone and they move to %@ on the Mac while mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把文件放进手机的 Download/Relay/%1$@，镜像时会传到 Mac 的 %2$@"
+          }
+        }
+      }
+    },
+    "Quality": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画质"
+          }
+        }
+      }
+    },
+    "Receiving from the Phone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从手机接收"
+          }
+        }
+      }
+    },
+    "Recents": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近任务"
+          }
+        }
+      }
+    },
+    "Reset to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复为 %@"
+          }
+        }
+      }
+    },
+    "Right-click": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右键"
+          }
+        }
+      }
+    },
+    "Right-click, Esc or ⌘3": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右键、Esc 或 ⌘3"
+          }
+        }
+      }
+    },
+    "Save to": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到"
+          }
+        }
+      }
+    },
+    "Saved to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存放到 %@"
+          }
+        }
+      }
+    },
+    "Saved to Download/Relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存放到 Download/Relay"
+          }
+        }
+      }
+    },
+    "See and use your Android phone on the Mac.\nType with the keyboard and swipe with the trackpad.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上查看和操作 Android 手机。\n用键盘输入文字，用触控板滑动浏览。"
+          }
+        }
+      }
+    },
+    "Send files from the phone to the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从手机传文件到 Mac"
+          }
+        }
+      }
+    },
+    "Set Up Wireless Connection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置无线连接"
+          }
+        }
+      }
+    },
+    "Sharp (phone's resolution)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清晰（手机原始分辨率）"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Finder 中显示"
+          }
+        }
+      }
+    },
+    "Show the %@ Hint Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新显示「%@」提示"
+          }
+        }
+      }
+    },
+    "Six-digit pairing code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "六位配对码"
+          }
+        }
+      }
+    },
+    "Smooth (1280)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流畅（1280）"
+          }
+        }
+      }
+    },
+    "Start Mirroring": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始镜像"
+          }
+        }
+      }
+    },
+    "Stop Mirroring": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止镜像"
+          }
+        }
+      }
+    },
+    "Swipe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滑动"
+          }
+        }
+      }
+    },
+    "Switched to the phone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已切回手机。"
+          }
+        }
+      }
+    },
+    "Switching": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换"
+          }
+        }
+      }
+    },
+    "Sync text copied on the phone to the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动将手机复制的文本同步到 Mac"
+          }
+        }
+      }
+    },
+    "Takes effect after you quit and reopen Relay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出并重新打开 Relay 后生效。"
+          }
+        }
+      }
+    },
+    "Tap": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按"
+          }
+        }
+      }
+    },
+    "The ADB request timed out or was interrupted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ADB 请求超时或已中断。"
+          }
+        }
+      }
+    },
+    "The clipboard text is too long.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪贴板内容过长。"
+          }
+        }
+      }
+    },
+    "The connection to the phone was lost.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与手机的连接已中断。"
+          }
+        }
+      }
+    },
+    "The phone couldn't start its H.264 encoder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机无法启动 H.264 编码器。"
+          }
+        }
+      }
+    },
+    "The phone didn't start the video service. Unlock it and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机未启动视频服务，请解锁后重试。"
+          }
+        }
+      }
+    },
+    "The phone is asleep": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机已休眠"
+          }
+        }
+      }
+    },
+    "The phone is in use.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机正在使用中。"
+          }
+        }
+      }
+    },
+    "The phone is locked. Unlock it on the phone first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机已锁定，请先在手机上解锁。"
+          }
+        }
+      }
+    },
+    "The phone woke up.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机已唤醒。"
+          }
+        }
+      }
+    },
+    "The steps differ by brand. Check your phone's manual if you're not sure.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各品牌的开启方式不同，如不清楚请自行查阅手机说明。"
+          }
+        }
+      }
+    },
+    "The transfer was interrupted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "传输已中断。"
+          }
+        }
+      }
+    },
+    "The video connection timed out.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频连接超时。"
+          }
+        }
+      }
+    },
+    "The video connection was lost.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频连接已断开。"
+          }
+        }
+      }
+    },
+    "These take effect the next time mirroring starts. Lower the quality and frame rate over wireless or if the video stutters. Syncing replaces the Mac clipboard.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以上选项下次镜像时生效。无线连接或画面卡顿时可降低画质和帧率；自动同步会替换 Mac 剪贴板。"
+          }
+        }
+      }
+    },
+    "This address belongs to another device. Check the phone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此地址对应另一台设备，请核对手机。"
+          }
+        }
+      }
+    },
+    "This removes the phone from Relay. To revoke debugging access, use Developer options on the phone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这会清除 Relay 中的设备记录。要撤销调试授权，请在手机的开发者选项中操作。"
+          }
+        }
+      }
+    },
+    "To come back, click Use Touch ID or Mac Password in Relay and mirroring continues on the Mac.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回手机后，在 Relay 中点按「使用 Touch ID 或 Mac 密码」，验证后即可回到 Mac 继续镜像。"
+          }
+        }
+      }
+    },
+    "Touch and hold": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长按"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Turn On USB Debugging": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启 USB 调试"
+          }
+        }
+      }
+    },
+    "Turn on USB debugging in the phone's Developer options.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在手机的开发者选项中开启 USB 调试。"
+          }
+        }
+      }
+    },
+    "Two-finger swipe": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指滑动"
+          }
+        }
+      }
+    },
+    "Two-finger swipes and pinches move fingers on the phone's screen the same way; the phone handles momentum, paging and zoom.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双指滑动和捏合相当于手指在手机屏幕上朝同一方向移动，惯性、翻页和缩放幅度由手机处理。"
+          }
+        }
+      }
+    },
+    "USB debugging": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB 调试"
+          }
+        }
+      }
+    },
+    "Unknown control message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知的控制消息。"
+          }
+        }
+      }
+    },
+    "Unlock the Mac first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先解锁 Mac。"
+          }
+        }
+      }
+    },
+    "Use %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %@"
+          }
+        }
+      }
+    },
+    "Use Touch ID or Mac Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Touch ID 或 Mac 密码"
+          }
+        }
+      }
+    },
+    "Use Touch ID to Return to the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Touch ID 回到 Mac"
+          }
+        }
+      }
+    },
+    "Video and Audio": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面与声音"
+          }
+        }
+      }
+    },
+    "Video decoding failed. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频解码失败，请重试。"
+          }
+        }
+      }
+    },
+    "Waiting for a USB connection…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 USB 连接…"
+          }
+        }
+      }
+    },
+    "Waiting for permission on the phone…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待手机授权…"
+          }
+        }
+      }
+    },
+    "Welcome to Relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欢迎使用 Relay"
+          }
+        }
+      }
+    },
+    "While mirroring, the phone's screen is off but not locked. Press a volume key twice on the phone to use it there; returning to the Mac needs Touch ID or the Mac password. Pressing the power button locks the phone and ends mirroring.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像时手机屏幕关闭，但不会锁定。在手机上连按两下音量键可切回手机，回到 Mac 需验证 Mac 密码或指纹；按电源键会锁定手机并结束镜像。"
+          }
+        }
+      }
+    },
+    "While mirroring, the phone's screen is off but stays unlocked. Press a volume key twice quickly on the phone to use it there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像时手机屏幕关闭但保持解锁。在手机上快速连按两下音量键，即可切回手机使用。"
+          }
+        }
+      }
+    },
+    "Window": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗口"
+          }
+        }
+      }
+    },
+    "Wireless connection is ready. You can unplug the cable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无线连接已就绪，可以拔掉数据线。"
+          }
+        }
+      }
+    },
+    "Wireless debugging": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无线调试"
+          }
+        }
+      }
+    },
+    "Zoom": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩放"
+          }
+        }
+      }
+    },
+    "adb not found. Install Android SDK Platform-Tools.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到 adb，请安装 Android SDK Platform-Tools。"
+          }
+        }
+      }
+    },
+    "continue using the phone on the Mac": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Mac 上继续使用手机"
+          }
+        }
+      }
+    },
+    "scrcpy-server 4.0 failed verification.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "scrcpy-server 4.0 校验失败。"
+          }
+        }
+      }
+    }
+  }
+}

@@ -56,7 +56,7 @@ struct ConnectionView: View {
             // A locked phone has to be unlocked on the phone itself, which already proves its owner has it.
             if state.power != .asleep && !state.keyguardLocked {
                 let approved = try? await LAContext().evaluatePolicy(
-                    .deviceOwnerAuthentication, localizedReason: "在 Mac 上继续使用手机")
+                    .deviceOwnerAuthentication, localizedReason: String(localized: "continue using the phone on the Mac"))
                 guard approved == true else {
                     if step == .launch { step = .manage }
                     return
@@ -110,7 +110,7 @@ struct ConnectionView: View {
             case .idle:
                 EmptyView()
             case .launch, .mirroring:
-                ProgressView("正在连接 \(name)…")
+                ProgressView("Connecting to \(name)…")
             case .welcome:
                 GuideView(page: .welcome) { next(.debugging) }
             case .debugging:
@@ -158,9 +158,9 @@ struct ConnectionView: View {
             step = serial.isEmpty ? .usb : .manage
             bringForward()
         }
-        .alert("忘记 \(name)？", isPresented: $confirmForget) {
-            Button("取消", role: .cancel) {}
-            Button("忘记", role: .destructive) {
+        .alert("Forget \(name)?", isPresented: $confirmForget) {
+            Button("Cancel", role: .cancel) {}
+            Button("Forget", role: .destructive) {
                 host.endSession()
                 handoffPending = false
                 serial = ""
@@ -172,12 +172,12 @@ struct ConnectionView: View {
                 step = .usb
             }
         } message: {
-            Text("这会清除 Relay 中的设备记录。要撤销调试授权，请在手机的开发者选项中操作。")
+            Text("This removes the phone from Relay. To revoke debugging access, use Developer options on the phone.")
         }
     }
 
     private func next(_ target: Step) -> some View {
-        Button("继续") { step = target }
+        Button("Continue") { step = target }
             .controlSize(.large)
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
@@ -186,7 +186,7 @@ struct ConnectionView: View {
     @ViewBuilder private var usbSetup: some View {
         if devices.contains(where: { $0.usb && $0.state == "device" }) {
             ForEach(devices.filter { $0.usb && $0.state == "device" }, id: \.id) { phone in
-                Button("使用 " + Device.displayName(phone.model)) {
+                Button(String(localized: "Use \(Device.displayName(phone.model))")) {
                     model = phone.model
                     serial = phone.id
                     retryAfter = .distantPast
@@ -197,7 +197,7 @@ struct ConnectionView: View {
                 .buttonStyle(.borderedProminent)
             }
         } else if message.isEmpty {
-            ProgressView(devices.contains(where: { $0.state == "unauthorized" }) ? "等待手机授权…" : "等待 USB 连接…")
+            ProgressView(devices.contains(where: { $0.state == "unauthorized" }) ? String(localized: "Waiting for permission on the phone…") : String(localized: "Waiting for a USB connection…"))
         }
     }
 
@@ -207,30 +207,30 @@ struct ConnectionView: View {
             MiniPhone(width: 60) { HomeScreen() }
                 .accessibilityHidden(true)
             VStack(spacing: 6) {
-                Text(step == .wireless ? "设置无线连接" : name).font(.title2.bold())
+                Text(step == .wireless ? String(localized: "Set Up Wireless Connection") : name).font(.title2.bold())
                 Text(wireless == nil
-                     ? "将手机与 Mac 连接到同一网络，并在开发者选项中开启无线调试，之后无需数据线即可镜像。"
-                     : "无线连接已就绪，可以拔掉数据线。")
+                     ? String(localized: "Connect the phone and the Mac to the same network and turn on wireless debugging in Developer options to mirror without a cable.")
+                     : String(localized: "Wireless connection is ready. You can unplug the cable."))
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             card {
                 status("cable.connector", "USB", connected: wired)
                 Divider().padding(.leading, 44)
-                status("wifi", "无线调试", connected: wireless != nil)
+                status("wifi", String(localized: "Wireless debugging"), connected: wireless != nil)
             }
             if wireless == nil { wirelessHelp }
             Spacer(minLength: 0)
             if wired || wireless != nil || session {
                 Button(action: startMirror) {
-                    Text(session ? "返回" : step == .wireless && wireless == nil ? "先使用 USB 镜像" : "开始镜像")
+                    Text(session ? String(localized: "Back") : step == .wireless && wireless == nil ? String(localized: "Mirror over USB First") : String(localized: "Start Mirroring"))
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
             }
-            Button("忘记此设备") { confirmForget = true }
+            Button("Forget This Phone") { confirmForget = true }
                 .buttonStyle(.plain)
                 .font(.callout)
                 .foregroundStyle(.red.opacity(0.85))
@@ -242,28 +242,28 @@ struct ConnectionView: View {
         if manual {
             card {
                 VStack(spacing: 10) {
-                    Picker("连接方式", selection: $pairing) {
-                        Text("手动连接").tag(false)
-                        Text("使用配对码").tag(true)
+                    Picker("Connect with", selection: $pairing) {
+                        Text("Address").tag(false)
+                        Text("Pairing code").tag(true)
                     }
                     .pickerStyle(.segmented).labelsHidden()
                     .onChange(of: pairing) { _, _ in clearFields() }
-                    field(TextField(pairing ? "配对弹窗中的 IP 地址和端口" : "无线调试页面的 IP 地址和端口", text: $address))
-                    if pairing { field(SecureField("六位配对码", text: $code)) }
+                    field(TextField(pairing ? String(localized: "IP address and port from the pairing dialog") : String(localized: "IP address and port from the wireless debugging page"), text: $address))
+                    if pairing { field(SecureField("Six-digit pairing code", text: $code)) }
                     HStack {
-                        Button("取消") { manual = false; clearFields() }
+                        Button("Cancel") { manual = false; clearFields() }
                         Spacer()
                         if connecting { ProgressView().controlSize(.small) }
-                        Button(pairing ? "配对" : "连接") { Task { await connect() } }
+                        Button(pairing ? String(localized: "Pair") : String(localized: "Connect")) { Task { await connect() } }
                             .buttonStyle(.borderedProminent)
                             .disabled(connecting || !Device.endpoint(address) || (pairing && !code.wholeMatchOfDigits))
                     }
                 }
                 .padding(12)
             }
-            Text("若 Mac 请求本地网络权限，请允许访问。").font(.footnote).foregroundStyle(.tertiary)
+            Text("If the Mac asks for Local Network access, allow it.").font(.footnote).foregroundStyle(.tertiary)
         } else {
-            Button("没有自动连上？手动输入地址") { manual = true }
+            Button("Not connecting? Enter the address manually") { manual = true }
                 .buttonStyle(.link)
                 .font(.callout)
         }
@@ -294,7 +294,7 @@ struct ConnectionView: View {
             Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
             Text(name)
             Spacer()
-            Text(connected ? "已连接" : "未连接")
+            Text(connected ? String(localized: "Connected") : String(localized: "Not connected"))
                 .foregroundStyle(connected ? Color.green : Color.secondary)
         }
         .padding(.horizontal, 12)
@@ -337,7 +337,7 @@ struct ConnectionView: View {
         let result = try await bridge.run(["connect", target])
         guard result.contains("connected to") else { throw Bridge.Failure(result) }
         let id = try await bridge.run(["-s", target, "shell", "getprop", "ro.serialno"])
-        guard id == serial else { throw Bridge.Failure("此地址对应另一台设备，请核对手机。") }
+        guard id == serial else { throw Bridge.Failure(String(localized: "This address belongs to another device. Check the phone.")) }
         wireless = target
         manual = false
         clearFields()
@@ -356,7 +356,7 @@ struct ConnectionView: View {
                 let secret = code
                 code = ""
                 let result = try await bridge.run(["pair", address], input: secret)
-                guard result.contains("Successfully paired") else { throw Bridge.Failure("配对失败，请重新获取配对码。") }
+                guard result.contains("Successfully paired") else { throw Bridge.Failure(String(localized: "Pairing failed. Get a new pairing code and try again.")) }
                 manual = false
                 pairing = false
                 address = ""
