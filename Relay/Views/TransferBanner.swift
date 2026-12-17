@@ -127,3 +127,45 @@ private struct Spinner: View {
             .onAppear { turning = true }
     }
 }
+
+/// Introduces the phone's outbox folder, which nothing on screen would otherwise reveal.
+struct OutboxHint: View {
+    let open: () -> Void
+    let close: () -> Void
+    let silence: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "arrow.down.doc.fill")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("从手机传文件到 Mac").font(.headline)
+                Text("把文件放进手机的 Download/Relay/发到 Mac，镜像时会移到 Mac 的 下载/Relay")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                HStack(spacing: 8) {
+                    Button("打开", action: open)
+                        .buttonStyle(.borderedProminent)
+                        .help("在手机上打开这个文件夹")
+                    Button("不再提示", action: silence)
+                        .buttonStyle(.bordered)
+                }
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .padding(.top, 6)
+            }
+            Spacer(minLength: 4)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("关闭")
+            .accessibilityLabel("关闭")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+}

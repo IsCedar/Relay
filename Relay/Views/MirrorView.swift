@@ -23,6 +23,8 @@ struct MirrorView: View {
     @State private var transferQueue: [TransferJob] = []
     /// Outbox files queued or being received, so repeated events for one file queue it once.
     @State private var receiving: Set<String> = []
+    @AppStorage("transfer.outboxHintDismissed") private var outboxHintDismissed = false
+    @State private var outboxHintClosed = false
 
     private static let inbox = "/sdcard/Download/Relay"
 
@@ -165,12 +167,23 @@ struct MirrorView: View {
                 TransferBanner(transfer: transfer) { openInbox() } cancel: { transferWork?.cancel() }
                     .padding(10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            } else if showsOutboxHint {
+                OutboxHint {
+                    outboxHintClosed = true
+                    Task { try? await FilePush.openFolder(FilePush.outbox, device: device) }
+                } close: { outboxHintClosed = true } silence: { outboxHintDismissed = true }
+                    .padding(10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.easeInOut(duration: 0.25), value: dropTargeted)
         .animation(.easeInOut(duration: 0.3), value: transfer?.id)
+        .animation(.easeInOut(duration: 0.3), value: showsOutboxHint)
     }
+
+    /// Shown while the outbox is watched, so the folder it names is already in place.
+    private var showsOutboxHint: Bool { !outboxHintDismissed && !outboxHintClosed && monitoredChannel != nil }
 
     /// Files arrive as URLs from Finder but as promises from Photos and similar apps, which export each
     /// one into a folder of ours when asked; the export joins the queue once written, in its original format.

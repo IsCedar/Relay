@@ -140,11 +140,12 @@ enum FilePush {
 
     /// Opens `path` in the system file browser, the only one that honours a starting folder; others,
     /// such as MIUI's, open at the storage root. Its package name differs between Google and AOSP builds.
+    /// The folder is created first, since the browser shows an error for a missing one.
     static func openFolder(_ path: String, device: String) async throws {
         let document = "primary:" + path.replacingOccurrences(of: "/sdcard/", with: "")
         guard let id = document.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
         let browser = "$(pm list packages documentsui | head -1 | sed 's/^package:/-p /')"
-        _ = try await Bridge().run(["-s", device, "shell", "am start \(browser) -a android.intent.action.VIEW -d "
+        _ = try await Bridge().run(["-s", device, "shell", "mkdir -p \(quoted(path)) && am start \(browser) -a android.intent.action.VIEW -d "
                                     + quoted("content://com.android.externalstorage.documents/document/" + id)
                                     + " -t vnd.android.document/directory"])
     }

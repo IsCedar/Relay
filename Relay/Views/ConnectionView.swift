@@ -8,7 +8,7 @@ import SwiftUI
 
 struct ConnectionView: View {
     let host: PhoneWindow
-    private enum Step { case launch, welcome, debugging, usb, handoff, wireless, manage, mirroring, idle }
+    private enum Step { case launch, welcome, debugging, usb, handoff, files, wireless, manage, mirroring, idle }
 
     @State private var step = Step.launch
     @State private var manual = false
@@ -116,7 +116,9 @@ struct ConnectionView: View {
             case .usb:
                 GuideView(page: .cable) { usbSetup }
             case .handoff:
-                GuideView(page: .handoff) { next(.wireless) }
+                GuideView(page: .handoff) { next(.files) }
+            case .files:
+                GuideView(page: .files) { next(.wireless) }
             case .wireless, .manage:
                 connection
             }

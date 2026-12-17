@@ -2,7 +2,7 @@ import SwiftUI
 
 /// An onboarding page in the setup window: a looping illustration, a caption and a footer.
 struct GuideView<Footer: View>: View {
-    enum Page { case welcome, debugging, cable, handoff }
+    enum Page { case welcome, debugging, cable, handoff, files }
 
     let page: Page
     @ViewBuilder let footer: Footer
@@ -35,6 +35,12 @@ struct GuideView<Footer: View>: View {
                            ? "镜像时手机屏幕关闭但保持解锁。在手机上快速连按两下音量键，即可切回手机使用。"
                            : "切回手机后，在 Relay 中点按「使用 Touch ID 或 Mac 密码」，验证后即可回到 Mac 继续镜像。",
                        note: "按电源键会锁定手机并结束镜像。")
+            }
+        case .files:
+            animated(FilesStep.allCases, still: .sent, timing: FilesStep.timing) { step in
+                layout(files(step), title: "在 Mac 和手机之间传文件",
+                       detail: "把文件拖到镜像窗口，就会传到手机的 Download/Relay。\n镜像时，放进手机 Download/Relay/发到 Mac 的文件会移到 Mac 的 下载/Relay。",
+                       note: "文件传到 Mac 后，手机上的那份会被删除。")
             }
         }
     }
@@ -244,6 +250,38 @@ struct GuideView<Footer: View>: View {
                         .offset(x: 18, y: step.onMac ? 22 : 50)
                 }
             }
+        }
+    }
+}
+
+extension GuideView {
+    // MARK: Files
+
+    private enum FilesStep: CaseIterable {
+        case sending, sent, receiving, received
+
+        var fromMac: Bool { self == .sending || self == .sent }
+        var onPhone: Bool { self == .sent || self == .receiving }
+
+        static func timing(_ step: Self) -> Animation {
+            switch step {
+            case .sent, .received: .easeInOut(duration: 0.9).delay(0.8)
+            case .receiving, .sending: .easeInOut(duration: 0.25).delay(1.2)
+            }
+        }
+    }
+
+    private func files(_ step: FilesStep) -> some View {
+        HStack(alignment: .bottom, spacing: 18) {
+            Laptop(width: 220) { MiniPhone(width: 220 * 0.19) { HomeScreen() } }
+            MiniPhone(width: 56) { Color.black }
+        }
+        .overlay {
+            // Centres of the laptop screen and the phone, measured from the middle of the row.
+            Image(systemName: step.fromMac ? "doc.fill" : "photo.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(.tint)
+                .offset(x: step.onPhone ? 119 : -37, y: step.onPhone ? 6 : -4)
         }
     }
 }
