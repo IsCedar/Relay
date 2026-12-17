@@ -5,6 +5,11 @@ All notable changes to Relay are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Pinch on the trackpad to zoom on the phone, as two fingers would on
+  its screen.
+
 ### Changed
 
 - A two-finger swipe moves the phone's touch the way the fingers move,

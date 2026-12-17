@@ -45,9 +45,10 @@ enum Control {
         return packet
     }
 
-    static func touch(_ action: Touch, at point: VideoPoint) -> Data {
+    /// The pointer is scrcpy's generic finger; extra fingers down at the same time need ids of their own.
+    static func touch(_ action: Touch, at point: VideoPoint, pointer: Int64 = -2) -> Data {
         var packet = Data([2, action.rawValue])
-        packet.write(Int64(-2))
+        packet.write(pointer)
         packet.position(point)
         packet.write(action == .up || action == .cancel ? UInt16(0) : UInt16.max)
         packet.write(UInt64(0))
