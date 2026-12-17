@@ -568,7 +568,6 @@ private struct Display: NSViewRepresentable {
     let video: CGSize
     let dropping: (Bool) -> Void
     let drop: (NSPasteboard) -> Bool
-    var preferences = ScrollPreferences()
 
     func makeNSView(context: Context) -> InputView {
         let view = InputView()
@@ -587,8 +586,6 @@ private struct Display: NSViewRepresentable {
     func updateNSView(_ view: InputView, context: Context) {
         view.channel = channel
         view.video = video
-        view.reverseHorizontal = preferences.reverseHorizontal
-        view.contentFollowsFingers = preferences.contentFollowsFingers
         view.dropping = dropping
         view.drop = drop
     }

@@ -7,10 +7,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     var video = CGSize.zero {
         willSet { if video != newValue { cancelTouch() } }
     }
-    var reverseHorizontal = true
     var dropping: ((Bool) -> Void)?
     var drop: ((NSPasteboard) -> Bool)?
-    var contentFollowsFingers = true
     private var gesture = ScrollGesture()
     private var touch: VideoPoint?
     private var insertionPoint = CGPoint.zero
@@ -98,8 +96,10 @@ final class InputView: NSView, @MainActor NSTextInputClient {
             return
         }
 
-        let delta = CGSize(width: reverseHorizontal ? -x : x,
-                           height: event.isDirectionInvertedFromDevice == contentFollowsFingers ? y : -y)
+        // With natural scrolling the deltas follow the fingers; otherwise they are reversed. The touch
+        // always follows the fingers, leaving direction to the phone as if a finger were on its screen.
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        let delta = CGSize(width: x * sign, height: y * sign)
         let packet = gesture.update(phase: event.phase, momentum: momentum,
                                     cursor: convert(event.locationInWindow, from: nil),
                                     bounds: bounds, video: video, delta: delta)
