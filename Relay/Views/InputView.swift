@@ -10,6 +10,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     var dropping: ((Bool) -> Void)?
     var drop: ((NSPasteboard) -> Bool)?
     private var gesture = ScrollGesture()
+    private var pinch = PinchGesture()
     private var touch: VideoPoint?
     private var insertionPoint = CGPoint.zero
     private var marked = NSAttributedString()
@@ -50,7 +51,8 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     @objc private func cancelTouch() {
         if let touch { channel?.send(Control.touch(.cancel, at: touch)) }
         touch = nil
-        let cancellation = gesture.finish(.cancel)
+        var cancellation = gesture.finish(.cancel)
+        cancellation.append(pinch.finish())
         if !cancellation.isEmpty { channel?.send(cancellation) }
     }
 
@@ -85,7 +87,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard touch == nil, let channel else { return }
+        guard touch == nil, !pinch.active, let channel else { return }
         let x = event.scrollingDeltaX
         let y = event.scrollingDeltaY
         let momentum = !event.momentumPhase.isEmpty
@@ -103,6 +105,15 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         let packet = gesture.update(phase: event.phase, momentum: momentum,
                                     cursor: convert(event.locationInWindow, from: nil),
                                     bounds: bounds, video: video, delta: delta)
+        if !packet.isEmpty { channel.send(packet) }
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard touch == nil, let channel else { return }
+        var packet = event.phase.contains(.began) ? gesture.finish(.cancel) : Data()
+        packet.append(pinch.update(phase: event.phase, magnification: event.magnification,
+                                   cursor: convert(event.locationInWindow, from: nil),
+                                   bounds: bounds, video: video))
         if !packet.isEmpty { channel.send(packet) }
     }
 
