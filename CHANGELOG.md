@@ -5,6 +5,15 @@ All notable changes to Relay are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- Settings are grouped into General, Mirror, Controls and Files. New
+  options choose the video quality and frame rate, make the right
+  button touch and hold instead of going back, pick the Mac folder for
+  files from the phone, keep received files on the phone in an
+  已传到 Mac folder instead of deleting them, and show the 发到 Mac
+  hint again. Keep on top is also available in settings.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

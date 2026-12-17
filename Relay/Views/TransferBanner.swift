@@ -28,7 +28,7 @@ struct Transfer: Equatable {
     /// A transfer that only received files offers them in Finder rather than the phone's folder.
     var revealsOnMac: Bool { !received.isEmpty && received.count == done }
 
-    var destination: String { incoming ? "存放到 下载/Relay" : "存放到 Download/Relay" }
+    var destination: String { incoming ? "存放到 " + FilePush.receivedLabel : "存放到 Download/Relay" }
 }
 
 struct TransferBanner: View {
@@ -141,7 +141,7 @@ struct OutboxHint: View {
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text("从手机传文件到 Mac").font(.headline)
-                Text("把文件放进手机的 Download/Relay/发到 Mac，镜像时会移到 Mac 的 下载/Relay")
+                Text("把文件放进手机的 Download/Relay/发到 Mac，镜像时会传到 Mac 的 " + FilePush.receivedLabel)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 HStack(spacing: 8) {
                     Button("打开", action: open)

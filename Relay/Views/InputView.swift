@@ -9,6 +9,10 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     }
     var dropping: ((Bool) -> Void)?
     var drop: ((NSPasteboard) -> Bool)?
+    /// Whether the right button touches and holds instead of going back.
+    var rightClickPresses = false
+    private var presses = 0
+    private var rightPressStart = Date.distantPast
     private var gesture = ScrollGesture()
     private var pinch = PinchGesture()
     private var touch: VideoPoint?
@@ -65,6 +69,7 @@ final class InputView: NSView, @MainActor NSTextInputClient {
         cancelTouch()
         guard let position = point(event) else { return }
         insertionPoint = convert(event.locationInWindow, from: nil)
+        presses += 1
         touch = position
         channel?.send(Control.touch(.down, at: position))
     }
@@ -82,8 +87,30 @@ final class InputView: NSView, @MainActor NSTextInputClient {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        cancelTouch()
-        if point(event) != nil { channel?.send(Control.key(.back)) }
+        guard rightClickPresses else {
+            cancelTouch()
+            if point(event) != nil { channel?.send(Control.key(.back)) }
+            return
+        }
+        mouseDown(with: event)
+        rightPressStart = .now
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        if rightClickPresses { mouseDragged(with: event) }
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        guard rightClickPresses, touch != nil else { return }
+        // A quick click would only tap, so the finger stays down past Android's default 400 ms
+        // long-press timeout. A newer press in the meantime owns the touch and is left alone.
+        let remaining = 0.6 - Date.now.timeIntervalSince(rightPressStart)
+        guard remaining > 0 else { mouseUp(with: event); return }
+        let press = presses
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+            guard let self, self.presses == press else { return }
+            self.mouseUp(with: event)
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {

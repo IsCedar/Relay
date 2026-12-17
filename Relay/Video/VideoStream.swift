@@ -22,6 +22,9 @@ enum VideoStream {
     struct Options: Sendable {
         var audio = false
         var clipboard = false
+        /// Longest video edge in pixels; 0 keeps the phone's own resolution.
+        var maxSize = 1920
+        var maxFps = 60
     }
 
     static func mirror(device: String, serial: String, options: Options,
@@ -91,7 +94,7 @@ enum VideoStream {
             "shell", "CLASSPATH=" + remote, "app_process", "/", "com.genymobile.scrcpy.Server", "4.0",
             "scid=" + id, "tunnel_forward=true", "audio=\(options.audio)", "audio_codec=raw", "control=true",
             "clipboard_autosync=\(options.clipboard)", "power_on=false", "video_codec=h264",
-            "max_size=1920", "max_fps=60", "send_device_meta=false"
+            "max_size=\(options.maxSize)", "max_fps=\(options.maxFps)", "send_device_meta=false"
         ])
         process.standardInput = FileHandle.nullDevice
         try process.run()
