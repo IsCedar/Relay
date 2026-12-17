@@ -4,18 +4,12 @@ extension Notification.Name {
     static let manageConnection = Notification.Name("Relay.manageConnection")
 }
 
-struct ScrollPreferences: DynamicProperty {
-    @AppStorage("scroll.reversed") var reverseHorizontal = true
-    @AppStorage("scroll.contentFollowsFingers") var contentFollowsFingers = true
-}
-
 struct RelaySettings: View {
     @AppStorage("phone") private var phone = ""
     @AppStorage("model") private var model = ""
     @AppStorage("mirror.autoConnect") private var autoConnect = true
     @AppStorage("mirror.audio") private var audio = true
     @AppStorage("mirror.clipboard") private var clipboard = false
-    private var preferences = ScrollPreferences()
 
     var body: some View {
         TabView {
@@ -60,20 +54,14 @@ struct RelaySettings: View {
     private var controls: some View {
         Form {
             Section {
-                Toggle("反转左右滑动方向", isOn: preferences.$reverseHorizontal)
-                Picker("双指上划时", selection: preferences.$contentFollowsFingers) {
-                    Text("内容上移，浏览下方").tag(true)
-                    Text("内容下移，回看上方").tag(false)
-                }
-            } header: {
-                Text("触控板")
-            } footer: {
-                Text("双指滑动相当于在手机上用一根手指滑动。松手后的惯性和翻页由手机应用控制。")
-            }
-            Section("常用操作") {
+                LabeledContent("滑动", value: "双指滑动")
                 LabeledContent("返回", value: "右键或 Esc")
                 LabeledContent("桌面", value: "⌘1")
                 LabeledContent("最近任务", value: "⌘2")
+            } header: {
+                Text("常用操作")
+            } footer: {
+                Text("双指滑动相当于一根手指在手机屏幕上朝同一方向滑动，松手后的惯性和翻页由手机处理。")
             }
         }
     }
