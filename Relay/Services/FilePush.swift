@@ -14,18 +14,23 @@ enum FilePush {
         var taken = Set(existing.map { $0.lowercased() })
         return sources.map { source in
             let folder = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            let name = source.lastPathComponent as NSString
-            let stem = folder ? name as String : name.deletingPathExtension
-            let suffix = folder || name.pathExtension.isEmpty ? "" : "." + name.pathExtension
-            var candidate = name as String
-            var number = 1
-            while taken.contains(candidate.lowercased()) {
-                candidate = "\(stem) (\(number))\(suffix)"
-                number += 1
-            }
-            taken.insert(candidate.lowercased())
-            return Item(source: source, remote: target + "/" + candidate, folder: folder)
+            let name = available(source.lastPathComponent, folder: folder, taken: taken)
+            taken.insert(name.lowercased())
+            return Item(source: source, remote: target + "/" + name, folder: folder)
         }
+    }
+
+    /// `name`, or the first Finder-style numbered variant of it not in `taken`, which holds lowercased names.
+    static func available(_ name: String, folder: Bool, taken: Set<String>) -> String {
+        let stem = folder ? name : (name as NSString).deletingPathExtension
+        let suffix = folder || (name as NSString).pathExtension.isEmpty ? "" : "." + (name as NSString).pathExtension
+        var candidate = name
+        var number = 1
+        while taken.contains(candidate.lowercased()) {
+            candidate = "\(stem) (\(number))\(suffix)"
+            number += 1
+        }
+        return candidate
     }
 
     /// How far adb is through `item`, from one of its progress lines. For a file adb prints
@@ -50,13 +55,19 @@ enum FilePush {
     /// Pushes each item to its remote path in turn and yields adb's output line by line. One push per
     /// item, because a single `adb push` into a folder cannot rename what it copies.
     static func run(_ items: [Item], device: String) -> AsyncThrowingStream<String, Error> {
+        adb(items.map { ["push", $0.source.path, $0.remote] }, device: device)
+    }
+
+    /// Runs adb commands in turn on a terminal and yields their output line by line, stopping the one
+    /// running when the stream ends.
+    static func adb(_ commands: [[String]], device: String) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let running = Running()
             continuation.onTermination = { _ in running.stop() }
             DispatchQueue.global().async {
                 do {
-                    for item in items {
-                        try push(item, device: device, running: running) { continuation.yield($0) }
+                    for command in commands {
+                        try execute(command, device: device, running: running) { continuation.yield($0) }
                     }
                     continuation.finish()
                 } catch {
@@ -66,7 +77,7 @@ enum FilePush {
         }
     }
 
-    private static func push(_ item: Item, device: String, running: Running,
+    private static func execute(_ command: [String], device: String, running: Running,
                              output: (String) -> Void) throws {
         // adb only prints progress when its output is a terminal.
         var primary: Int32 = 0, replica: Int32 = 0
@@ -75,7 +86,7 @@ enum FilePush {
         }
         let reader = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
         let writer = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
-        let task = try Bridge.process(["-s", device, "push", item.source.path, item.remote])
+        let task = try Bridge.process(["-s", device] + command)
         task.environment = ProcessInfo.processInfo.environment.merging(["TERM": "xterm"]) { $1 }
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = writer
@@ -129,13 +140,41 @@ enum FilePush {
 
     /// Opens `path` in the system file browser, the only one that honours a starting folder; others,
     /// such as MIUI's, open at the storage root. Its package name differs between Google and AOSP builds.
+    /// The folder is created first, since the browser shows an error for a missing one.
     static func openFolder(_ path: String, device: String) async throws {
         let document = "primary:" + path.replacingOccurrences(of: "/sdcard/", with: "")
         guard let id = document.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
         let browser = "$(pm list packages documentsui | head -1 | sed 's/^package:/-p /')"
-        _ = try await Bridge().run(["-s", device, "shell", "am start \(browser) -a android.intent.action.VIEW -d "
+        _ = try await Bridge().run(["-s", device, "shell", "mkdir -p \(quoted(path)) && am start \(browser) -a android.intent.action.VIEW -d "
                                     + quoted("content://com.android.externalstorage.documents/document/" + id)
                                     + " -t vnd.android.document/directory"])
+    }
+
+    /// Folder on the phone whose files are moved to the Mac while mirroring.
+    static let outbox = "/sdcard/Download/Relay/发到 Mac"
+    /// Where files from the outbox land on the Mac.
+    static let received = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Relay")
+
+    /// Watches the outbox and reports each file in it as an event line for `outboxFile(_:)`: the files
+    /// already there, then each one written or moved in. The listing waits for inotifyd to start so
+    /// nothing slips between them. A file changed in the last 3 seconds may still be open, so the listing
+    /// leaves it to its close event and repeats once for any that closed in between. inotifyd replaces the
+    /// shell so it ends with the adb connection; a background one would outlive it.
+    static func watchOutbox(device: String) -> AsyncThrowingStream<String, Error> {
+        let folder = quoted(outbox)
+        let list = #"now=$(date +%s); for f in *; do [ -f "$f" ] && [ $((now - $(stat -c %Y "$f"))) -ge 3 ] && printf 'y\t.\t%s\n' "$f"; done"#
+        return adb([["shell", "mkdir -p \(folder) && cd \(folder) && { { sleep 0.3; \(list); sleep 3; \(list); } & exec inotifyd - .:wy; }"]],
+                   device: device)
+    }
+
+    /// The file an inotifyd line reports as written (`w`) or moved in (`y`). Hidden names are skipped:
+    /// apps use them for files still being written.
+    static func outboxFile(_ line: String) -> String? {
+        let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+        guard fields.count == 3, fields[0] == "w" || fields[0] == "y", !fields[2].hasPrefix("."),
+              !fields[2].isEmpty else { return nil }
+        return String(fields[2])
     }
 
     /// Where items promised by apps such as Photos are exported before their push; each is removed

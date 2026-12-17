@@ -20,7 +20,11 @@ struct MirrorView: View {
     @State private var dropTargeted = false
     @State private var transfer: Transfer?
     @State private var transferWork: Task<Void, Error>?
-    @State private var transferQueue: [URL] = []
+    @State private var transferQueue: [TransferJob] = []
+    /// Outbox files queued or being received, so repeated events for one file queue it once.
+    @State private var receiving: Set<String> = []
+    @AppStorage("transfer.outboxHintDismissed") private var outboxHintDismissed = false
+    @State private var outboxHintClosed = false
 
     private static let inbox = "/sdcard/Download/Relay"
 
@@ -63,6 +67,18 @@ struct MirrorView: View {
                     return
                 }
                 try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .task(id: monitoredChannel) {
+            guard panelConfirmed, let connection = channel else { return }
+            while !Task.isCancelled {
+                do {
+                    for try await line in FilePush.watchOutbox(device: connection.device) {
+                        if let name = FilePush.outboxFile(line) { fetch(name) }
+                    }
+                } catch {}
+                // A dropped watch restarts; its listing picks up whatever arrived meanwhile.
+                try? await Task.sleep(for: .seconds(3))
             }
         }
         .task(id: lastConfirmation) {
@@ -151,12 +167,23 @@ struct MirrorView: View {
                 TransferBanner(transfer: transfer) { openInbox() } cancel: { transferWork?.cancel() }
                     .padding(10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            } else if showsOutboxHint {
+                OutboxHint {
+                    outboxHintClosed = true
+                    Task { try? await FilePush.openFolder(FilePush.outbox, device: device) }
+                } close: { outboxHintClosed = true } silence: { outboxHintDismissed = true }
+                    .padding(10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.easeInOut(duration: 0.25), value: dropTargeted)
         .animation(.easeInOut(duration: 0.3), value: transfer?.id)
+        .animation(.easeInOut(duration: 0.3), value: showsOutboxHint)
     }
+
+    /// Shown while the outbox is watched, so the folder it names is already in place.
+    private var showsOutboxHint: Bool { !outboxHintDismissed && !outboxHintClosed && monitoredChannel != nil }
 
     /// Files arrive as URLs from Finder but as promises from Photos and similar apps, which export each
     /// one into a folder of ours when asked; the export joins the queue once written, in its original format.
@@ -219,10 +246,22 @@ struct MirrorView: View {
 
     private func enqueue(_ files: [URL]) {
         guard let id = transfer?.id else { return }
-        transferQueue += files
+        transferQueue += files.map(TransferJob.send)
         Task {
             let bytes = await Task.detached { files.reduce(0) { $0 + FilePush.size(of: $1) } }.value
             if transfer?.id == id { transfer?.bytes += bytes }
+        }
+    }
+
+    private func fetch(_ name: String) {
+        guard !receiving.contains(name) else { return }
+        receiving.insert(name)
+        Task {
+            // The app that wrote the file may still rename or remove it, as some do with a temporary save.
+            try? await Task.sleep(for: .seconds(1))
+            beginTransfer(named: name, folder: false)
+            transfer?.count += 1
+            transferQueue.append(.receive(name))
         }
     }
 
@@ -238,7 +277,12 @@ struct MirrorView: View {
                     try await Task.sleep(for: .milliseconds(250))
                     continue
                 }
-                let source = transferQueue.removeFirst()
+                let job = transferQueue.removeFirst()
+                guard case .send(let source) = job else {
+                    if case .receive(let name) = job { try await receive(name, in: id) }
+                    continue
+                }
+                transfer?.incoming = false
                 // Naming each item just before its push also avoids the items queued ahead of it.
                 let listing = try await Bridge().run(["-s", device, "shell", "mkdir -p \(inbox) && ls -1a \(inbox)"])
                 let existing = listing.split(separator: "\n").map { String($0) }
@@ -267,7 +311,11 @@ struct MirrorView: View {
             // Set before any suspension so a drop arriving now starts a new transfer instead of joining
             // a queue nobody drains.
             guard transfer?.id == id, let state = transfer else { return }
-            if state.count == 0 { throw Bridge.Failure(state.exportError ?? "没有可传输的文件。") }
+            if state.count == 0 {
+                if let message = state.exportError { throw Bridge.Failure(message) }
+                transfer = nil
+                return
+            }
             transfer?.progress = 1
             transfer?.phase = .sent
             if state.count > 1 {
@@ -286,16 +334,13 @@ struct MirrorView: View {
             } catch is CancellationError {
                 guard transfer?.id == id else { return }
                 abandonQueue()
-                // adb drops a half-pushed file itself, but a folder keeps the files it finished. The
-                // folder's name was free before this transfer, so removing it cannot touch older files.
-                if let item = transfer?.current, item.folder {
-                    _ = try? await Bridge().run(["-s", device, "shell", "rm -rf " + FilePush.quoted(item.remote)])
-                }
+                await discardPartial()
                 transfer?.phase = .cancelled
                 try? await Task.sleep(for: .seconds(3))
             } catch {
                 guard transfer?.id == id else { return }
                 abandonQueue()
+                await discardPartial()
                 transfer?.phase = .failed(error.localizedDescription)
                 try? await Task.sleep(for: .seconds(4))
             }
@@ -303,15 +348,71 @@ struct MirrorView: View {
         }
     }
 
-    private func abandonQueue() {
-        for source in transferQueue + [transfer?.current?.source].compactMap({ $0 }) {
-            FilePush.discardExport(source)
+    /// Moves one outbox file to the Mac. The phone copy is removed only once the Mac holds all of it, so
+    /// an interrupted transfer leaves it to be received again.
+    private func receive(_ name: String, in id: UUID) async throws {
+        let remote = FilePush.outbox + "/" + name
+        // Only regular files are taken. One already gone was renamed or removed by its app.
+        let stat = try? await Bridge().run(["-s", device, "shell", "stat -c '%F|%s' " + FilePush.quoted(remote)])
+        let fields = stat?.split(separator: "|") ?? []
+        guard fields.count == 2, fields[0].hasPrefix("regular"), let bytes = Int64(fields[1]) else {
+            receiving.remove(name)
+            if transfer?.id == id { transfer?.count -= 1 }
+            return
         }
+        let folder = FilePush.received
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { $0.lowercased() })
+        let local = folder.appendingPathComponent(FilePush.available(name, folder: false, taken: taken))
+        let item = FilePush.Item(source: local, remote: remote, folder: false)
+        guard transfer?.id == id else { return }
+        transfer?.bytes += bytes
+        transfer?.name = local.lastPathComponent
+        transfer?.folder = false
+        transfer?.incoming = true
+        transfer?.current = item
+        for try await line in FilePush.adb([["pull", remote, local.path]], device: device) {
+            guard let fraction = FilePush.fraction(line, of: item), transfer?.id == id,
+                  let state = transfer else { continue }
+            let total = max(state.bytes, state.finishedBytes + bytes, 1)
+            transfer?.progress = (Double(state.finishedBytes) + Double(bytes) * fraction) / Double(total)
+        }
+        try Task.checkCancellation()
+        // Cleared before the removal below can suspend, so a cancel then keeps the finished file.
+        transfer?.current = nil
+        transfer?.received.append(local)
+        _ = try? await Bridge().run(["-s", device, "shell", "rm -f " + FilePush.quoted(remote)])
+        receiving.remove(name)
+        transfer?.done += 1
+        transfer?.finishedBytes += bytes
+    }
+
+    /// Removes what an interrupted item left behind. adb drops a half-pushed file itself, but a pushed
+    /// folder keeps the files it finished; its name was free before the transfer, so removing it cannot
+    /// touch older files. A half-received file on the Mac had a free name too.
+    private func discardPartial() async {
+        guard let item = transfer?.current else { return }
+        if transfer?.incoming == true {
+            try? FileManager.default.removeItem(at: item.source)
+        } else if item.folder {
+            _ = try? await Bridge().run(["-s", device, "shell", "rm -rf " + FilePush.quoted(item.remote)])
+        }
+    }
+
+    private func abandonQueue() {
+        for case .send(let source) in transferQueue { FilePush.discardExport(source) }
+        if transfer?.incoming == false, let source = transfer?.current?.source { FilePush.discardExport(source) }
         transferQueue = []
+        receiving = []
     }
 
     private func openInbox() {
+        let finished = transfer
         transfer = nil
+        if let finished, finished.revealsOnMac {
+            NSWorkspace.shared.activateFileViewerSelecting(finished.received)
+            return
+        }
         Task { try? await FilePush.openFolder(Self.inbox, device: device) }
     }
 
@@ -447,6 +548,13 @@ struct MirrorView: View {
             }
         }
     }
+}
+
+private enum TransferJob {
+    /// A file or folder on the Mac to push into the phone's inbox.
+    case send(URL)
+    /// A file in the phone's outbox to move to the Mac.
+    case receive(String)
 }
 
 @MainActor private final class Screen {

@@ -5,6 +5,12 @@ All notable changes to Relay are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- While mirroring, files placed in the phone's Download/Relay/发到 Mac
+  folder move to Downloads/Relay on the Mac and are removed from the
+  phone. A banner and an onboarding page introduce the folder.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

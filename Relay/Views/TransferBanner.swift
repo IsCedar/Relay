@@ -16,10 +16,19 @@ struct Transfer: Equatable {
     var current: FilePush.Item?
     /// Promised files still being exported by the app they were dragged from.
     var exporting = 0
+    /// Whether the current or last item came from the phone.
+    var incoming = false
+    /// Files received on the Mac in this transfer.
+    var received: [URL] = []
     var exportError: String?
     var phase = Phase.sending
 
     var preparing: Bool { phase == .sending && current == nil && exporting > 0 }
+
+    /// A transfer that only received files offers them in Finder rather than the phone's folder.
+    var revealsOnMac: Bool { !received.isEmpty && received.count == done }
+
+    var destination: String { incoming ? "存放到 下载/Relay" : "存放到 Download/Relay" }
 }
 
 struct TransferBanner: View {
@@ -50,8 +59,8 @@ struct TransferBanner: View {
         case .failed(let message): message
         case .cancelled: transfer.count > 1 ? "已取消，已传 \(transfer.done)/\(transfer.count) 项" : "已取消"
         case .sending where transfer.preparing: "iCloud 上的照片和视频需要先下载"
-        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，存放到 Download/Relay"
-        default: "存放到 Download/Relay"
+        case .sending where transfer.count > 1: "第 \(transfer.done + 1)/\(transfer.count) 项，\(transfer.destination)"
+        default: transfer.destination
         }
     }
 
@@ -88,7 +97,7 @@ struct TransferBanner: View {
                 .foregroundStyle(.green)
                 .transition(.scale.combined(with: .opacity))
         case .openable:
-            Button("打开", action: open)
+            Button(transfer.revealsOnMac ? "在 Finder 中显示" : "打开", action: open)
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
@@ -116,5 +125,47 @@ private struct Spinner: View {
             .rotationEffect(.degrees(turning ? 360 : 0))
             .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
             .onAppear { turning = true }
+    }
+}
+
+/// Introduces the phone's outbox folder, which nothing on screen would otherwise reveal.
+struct OutboxHint: View {
+    let open: () -> Void
+    let close: () -> Void
+    let silence: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "arrow.down.doc.fill")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("从手机传文件到 Mac").font(.headline)
+                Text("把文件放进手机的 Download/Relay/发到 Mac，镜像时会移到 Mac 的 下载/Relay")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                HStack(spacing: 8) {
+                    Button("打开", action: open)
+                        .buttonStyle(.borderedProminent)
+                        .help("在手机上打开这个文件夹")
+                    Button("不再提示", action: silence)
+                        .buttonStyle(.bordered)
+                }
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .padding(.top, 6)
+            }
+            Spacer(minLength: 4)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("关闭")
+            .accessibilityLabel("关闭")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     }
 }
