@@ -5,6 +5,12 @@ All notable changes to Relay are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- A two-finger swipe moves the phone's touch the way the fingers move,
+  whatever the Mac's scrolling direction, and the phone decides how its
+  content responds. The scroll direction settings are removed.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
